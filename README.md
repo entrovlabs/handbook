@@ -20,17 +20,103 @@ They load in every chat, so Claude works the same way in every repo.
 | `guides/` | Templates: the look of your documents, emails and decks, and how design artifacts are made (rules 17, 48 and 58) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
-## Install
-You need Python 3 and git.
-Fork this repo first, so your team's own details live in your copy, then:
+## Set Up a Laptop
+Work through these steps in order on each Windows 11 laptop.
 
-    git clone https://github.com/<you>/handbook
-    cd handbook
-    python install.py
+### 1. Install the Tools
+Run these in PowerShell. `winget` comes with Windows 11.
+
+```powershell
+winget install Git.Git
+winget install GitHub.cli
+winget install Python.Python.3.13
+winget install Microsoft.VisualStudioCode
+winget install TheDocumentFoundation.LibreOffice
+winget install oschwartz10612.Poppler
+```
+
+Then open a new terminal so it finds the new tools.
+LibreOffice and Poppler are for the document check in `guides/documents.md`.
+Skip them if you don't make documents.
+Install the Claude desktop app from https://claude.com/download and sign in.
+Install Docker Desktop (`winget install Docker.DockerDesktop`) only when a project needs a local database (rules 21 and 27).
+
+### 2. Set Up VS Code
+Install the Todo Tree extension:
+
+```powershell
+code --install-extension Gruntfuggly.todo-tree
+```
+
+Add `ATTENTION` to its tags in your VS Code settings, so it lists the comments of rule 51:
+
+```json
+"todo-tree.general.tags": ["BUG", "HACK", "FIXME", "TODO", "XXX", "[ ]", "[x]", "ATTENTION"]
+```
+
+### 3. Sign In to GitHub
+The hooks and rules 12, 13 and 70 use `gh` to read branches and PRs:
+
+```powershell
+gh auth login
+```
+
+### 4. Install the Handbook
+Fork this repo first, so your team's own details live in your copy.
+Keep your fork private if it will hold real names and emails.
+Then clone it and install:
+
+```powershell
+git clone https://github.com/<you>/handbook
+cd handbook
+python install.py
+```
 
 Run `python install.py` again after every `git pull`, then start a new chat.
 It never overwrites your own settings or your personal `~/.claude/CLAUDE.md`.
-It does copy over `~/.claude/team.md` and `~/.claude/guides/` each time, so edit those in your fork, not in `~/.claude`.
+Your personal `~/.claude/CLAUDE.md` starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
+Ordinary Claude chats don't read it.
+Keep the clone where it is: if it moves, the import breaks and the hook warns you.
+`install.py` does copy over `~/.claude/team.md` and `~/.claude/guides/` each time, so edit those in your fork, not in `~/.claude`.
+It also turns on git's `fetch.prune` for all your repos, so outdated `origin/...` entries clear at every fetch (rule 70).
+
+### 5. Check the Pop-Up
+On Windows, the first run sends a test pop-up.
+If you don't see it, turn off Do not disturb, allow notifications from Windows PowerShell (rule 71) and run `python install.py --test-popup`.
+
+### 6. Fill In Your Personal File
+`install.py` created `~/.claude/CLAUDE.md` with a placeholder `Me:` line.
+Replace it with these lines, so emails and covers sign as you and Claude finds the document check tools:
+
+```markdown
+- **Me:** <your name>, <your role> in `~/.claude/team.md`
+- **Document check tools:** `C:\Program Files\LibreOffice\program\soffice.exe`, and Poppler's `pdftoppm.exe`, which a new terminal finds by name
+```
+
+Your own preferences, such as how you like explanations, go in this file too.
+
+### 7. Add the Plugins
+Install the Superpowers, UI/UX Pro Max and Ponytail plugins in Claude (rule 31a).
+Every chat expects them and says so in its first reply if one is missing.
+If you don't want them, change rule 31a in your fork.
+
+### 8. Connect Google Drive
+Skip this if your team doesn't use Drive.
+Add the Google Drive connector in the Claude app and share each project's Drive folder with everyone who needs it.
+Name the folder in that project's `CLAUDE.md`, since Claude touches only those (rule 18).
+
+### 9. Start a Chat
+Start a new chat to load everything.
+Its first reply says which Handbook it loaded.
+
+### When You Create a Repo
+Turn on the automatic branch cleanup (rule 70) and Dependabot (rule 68) once per repo:
+
+```powershell
+gh repo edit <owner>/<repo> --delete-branch-on-merge
+gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts
+gh api -X PUT repos/<owner>/<repo>/automated-security-fixes
+```
 
 ## Make It Yours
 Work through this list in your fork, then run `python install.py`:
