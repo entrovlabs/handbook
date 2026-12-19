@@ -18,6 +18,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
+| `project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop
@@ -61,14 +62,48 @@ The hooks and rules 13 and 70 use `gh` to read branches and PRs:
 gh auth login
 ```
 
-### 4. Install the Handbook
-Fork this repo first, so your team's own details live in your copy.
-Keep your fork private if it will hold real names and emails.
-Then clone it and install:
+Then tell git who you are. Otherwise your first commit fails. GitHub's private noreply email keeps your own out of any repo that goes public:
 
 ```powershell
-git clone https://github.com/<you>/handbook
+git config --global user.name "<your name>"
+```
+
+```powershell
+git config --global user.email "<id>+<username>@users.noreply.github.com"
+```
+
+GitHub shows your noreply address under Settings > Emails.
+
+### 4. Install the Handbook
+Make your own private copy first, since it will hold your team's real names and emails.
+A fork won't do: GitHub keeps a fork of a public repo public.
+Create an empty private repo, then clone ours and push it there, so your copy keeps our history and can take our updates (see Get Updates):
+
+```powershell
+gh repo create <you>/handbook --private
+```
+
+```powershell
+git clone https://github.com/entrovlabs/handbook
+```
+
+```powershell
 cd handbook
+```
+
+```powershell
+git remote rename origin upstream
+```
+
+```powershell
+git remote add origin https://github.com/<you>/handbook
+```
+
+```powershell
+git push -u origin main
+```
+
+```powershell
 python install.py
 ```
 
@@ -96,7 +131,15 @@ Replace it with these lines, so emails and covers sign as you and Claude finds t
 Your own preferences, such as how you like explanations, go in this file too.
 
 ### 7. Add the Plugins
-Install the Superpowers, UI/UX Pro Max and Ponytail plugins in Claude (rule 31a).
+Install the Superpowers, UI/UX Pro Max and Ponytail plugins (rule 31a).
+Superpowers is in Claude's plugin directory. All three can also be added in Claude Code from their GitHub repos, then installed from the `/plugin` menu:
+
+```text
+/plugin marketplace add obra/superpowers
+/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+/plugin marketplace add DietrichGebert/ponytail
+```
+
 Every chat expects them and says so in its first reply if one is missing.
 If you don't want them, change rule 31a in your fork.
 
@@ -139,6 +182,36 @@ Work through this list in your fork, then run `python install.py`:
 5. **`TODO.md`:** replace the example reminder or keep the table empty.
 6. Run every `test_*.py` and fix what they report.
 
+## Start a Project
+The rules expect each project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
+Copy the `project/` folder's contents into the new project's repo and fill in each `[fill in]`:
+- `CLAUDE.md`: the project's setup, direction, safety, ports and secrets (rules 21, 53 and 23).
+- `docs/project/roadmap.md`: its Now, Queue, Later and On Hold sections (rules 2, 56 and 61).
+- `docs/project/risks.md`: the risk register that plans cite and the Safety line needs (rule 4).
+- `docs/phases/phase-1-topic-plan.md`: the first plan, renamed to its topic (rules 4 and 31).
+
+Add `docs/project/security.md` once the project has sign-in (rule 24) and `docs/project/licences.md` once it uses outside data or services (rule 62).
+Then start a chat in the project's folder with "read the roadmap, continue" (rule 2).
+
+## Get Updates
+Step 4 named this repo `upstream` and your own copy `origin`.
+Whenever you want our changes, pull them from `upstream`, save them to your copy and install:
+
+```powershell
+git pull --no-rebase upstream main
+```
+
+```powershell
+git push
+```
+
+```powershell
+python install.py
+```
+
+Your edits stay and ours are added. Where you changed a line that we changed too, git stops and marks both versions in the file. Keep the one you want, then commit.
+This happens most in `CLAUDE.md` rules you edited. It is rare in `team.md` and the guides, since we seldom change them.
+
 Rule numbers are IDs that your projects cite, so never renumber one.
 Retire a rule by leaving its number with one line, such as `26. Retired.` Then `test_rules.py` keeps the numbers consistent.
 Add a rule with the next free number in its topic.
@@ -146,6 +219,8 @@ Add a rule with the next free number in its topic.
 ## Tested On
 Windows 11 with the Claude Code desktop app and Python 3.
 The pop-ups are Windows only. Other systems are untested. Reports are welcome.
+Some rules use tools only the desktop app's Code tab has: rules 3, 5 and 60 and the "Other projects" line start and detach chats with `start_session` and `detach_session`. In the CLI or an IDE extension, do those steps by hand.
+Rules 17 and 48 need Claude artifacts and a cloud drive. Skip them if you don't make design artifacts.
 
 ## Licence
 MIT. See `LICENSE`.
