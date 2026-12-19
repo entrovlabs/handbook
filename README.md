@@ -11,13 +11,13 @@ They load in every chat, so Claude works the same way in every repo.
 | `rules/ui.md` | UI rules, loaded only when Claude opens a UI file |
 | `hooks/ask_before_delete.py` | Makes Claude Code ask you before it runs a delete command or delete tool (rule 67). The top of the file lists what it can't see |
 | `hooks/handbook_check.py` | Shows which Handbook a chat loaded and gives an open chat the rules that changed after a merge |
-| `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub, and lists open PRs |
+| `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub. It also lists open PRs |
 | `hooks/notify.py` | Shared helpers and the Windows pop-ups |
 | `settings.json` | The hook settings `install.py` merges into yours |
 | `install.py` | Copies the files into `~/.claude`, merges the settings and adds the import |
-| `team.md` | Template: your team's names, roles and emails, for signatures and sign-offs (rule 59) |
+| `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
-| `guides/` | Templates: the look of your documents, emails and decks, and how design artifacts are made (rules 17, 48 and 58) |
+| `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop
@@ -55,7 +55,7 @@ Add `ATTENTION` to its tags in your VS Code settings, so it lists the comments o
 ```
 
 ### 3. Sign In to GitHub
-The hooks and rules 12, 13 and 70 use `gh` to read branches and PRs:
+The hooks and rules 13 and 70 use `gh` to read branches and PRs:
 
 ```powershell
 gh auth login
@@ -90,7 +90,7 @@ Replace it with these lines, so emails and covers sign as you and Claude finds t
 
 ```markdown
 - **Me:** <your name>, <your role> in `~/.claude/team.md`
-- **Document check tools:** `C:\Program Files\LibreOffice\program\soffice.exe`, and Poppler's `pdftoppm.exe`, which a new terminal finds by name
+- **Document check tools:** `C:\Program Files\LibreOffice\program\soffice.exe` and Poppler's `pdftoppm.exe` (a new terminal finds it by name)
 ```
 
 Your own preferences, such as how you like explanations, go in this file too.
@@ -106,11 +106,11 @@ Add the Google Drive connector in the Claude app and share each project's Drive 
 Name the folder in that project's `CLAUDE.md`, since Claude touches only those (rule 18).
 
 ### 9. Set Up Auto Mode
-Run `/auto-mode-setup` in Claude Code, which teaches auto mode what is safe on your laptop.
+Run `/auto-mode-setup` in Claude Code. It teaches auto mode what is safe on your laptop.
 If the desktop app doesn't offer it, run `claude` in a terminal and type it there.
 Don't copy someone else's `autoMode` settings, since they hold that person's folder paths.
 Tell it your team's facts, such as:
-- **Workspace:** the folder that holds your projects is trusted, and the rest of your home folder is not.
+- **Workspace:** the folder that holds your projects is trusted. The rest of your home folder is not.
 - **Repos:** your trusted remotes (`<owner>/<repo>`) and which are private. Copying into a public repo or copying secrets anywhere is not covered.
 - **Protected branch:** `main` in every repo is never force-pushed or rewritten (rule 12).
 - **Secrets:** `.env` files and the secret files each project's `CLAUDE.md` names stay on the laptop and are never printed, committed or copied (rule 23).
@@ -134,18 +134,18 @@ gh api -X PUT repos/<owner>/<repo>/automated-security-fixes
 Work through this list in your fork, then run `python install.py`:
 1. **`team.md`:** replace the example row with your team.
 2. **Your personal file:** set the `- **Me:** <your name>, <your role>` line in `~/.claude/CLAUDE.md`, so documents and emails sign as you.
-3. **`guides/`:** fill in each `[fill in]`, or delete a guide you don't need and its name from `COPIED` in `install.py` and from rule 58.
+3. **`guides/`:** fill in each `[fill in]` or delete a guide you don't need and its name from `COPIED` in `install.py` and from rule 58.
 4. **`CLAUDE.md`:** read every rule. Change what doesn't fit your team, such as the port block in rule 21 and the owner in rule 54.
-5. **`TODO.md`:** replace the example reminder, or keep the table empty.
+5. **`TODO.md`:** replace the example reminder or keep the table empty.
 6. Run every `test_*.py` and fix what they report.
 
 Rule numbers are IDs that your projects cite, so never renumber one.
-Retire a rule by leaving its number with one line, such as `26. Retired.`, and `test_rules.py` keeps the numbers consistent.
+Retire a rule by leaving its number with one line, such as `26. Retired.` Then `test_rules.py` keeps the numbers consistent.
 Add a rule with the next free number in its topic.
 
 ## Tested On
 Windows 11 with the Claude Code desktop app and Python 3.
-The pop-ups are Windows only. Other systems are untested, and reports are welcome.
+The pop-ups are Windows only. Other systems are untested. Reports are welcome.
 
 ## Licence
 MIT. See `LICENSE`.

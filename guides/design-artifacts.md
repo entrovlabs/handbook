@@ -1,7 +1,7 @@
 # Design Artifacts
 
 Template: fill in each `[fill in]`, keep the general lines that suit you and delete the rest.
-The detail behind rules 17 and 48 in `~/.claude/CLAUDE.md`, which hold the rules themselves. A project's own guide wins.
+The detail behind rules 17 and 48 in the Handbook's `CLAUDE.md`, which hold the rules themselves. A project's own guide wins.
 
 ## Roadmap Canvases (Rule 17)
 - **Other artifacts:** made when one is needed.

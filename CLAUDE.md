@@ -5,7 +5,7 @@ These apply to every project. A project's own `CLAUDE.md` adds to them and wins 
 
 **Rule numbers are IDs:** projects cite them, so rule 13 means the same thing everywhere. They are grouped by topic, not in order. Never renumber one. A new rule goes in its topic with the next free number. Merged and retired rules keep their numbers as one-line pointers.
 
-**Other projects:** never change another project from this project's chat. A fork shares no code and syncs no fixes with its parent unless the project says so.
+**Other projects:** never change another project from this project's chat. Work for another project goes to a chat started in that project's own folder (`start_session` with `cwd` set to it), so its `CLAUDE.md`, hooks and tools apply there. Naming the folder in the brief is not enough. A fork shares no code and syncs no fixes with its parent unless the project says so.
 
 **Direction:** each project's `CLAUDE.md` states its current direction and links its status. Anything the user put on hold stays on hold until the user lifts it.
 
@@ -13,9 +13,11 @@ These apply to every project. A project's own `CLAUDE.md` adds to them and wins 
 
 ## At a Glance
 Rules by moment.
-- **Starting a chat:** rules 2, 6a, 11 and 55.
-- **Before screen work:** rules 31a and 39.
-- **Before a commit:** rules 13, 14 and 43.
+- **Starting a chat:** rules 2, 6a, 11, 31a and 55.
+- **Before screen work:** rule 39.
+- **Touching data:** rules 20 and 22.
+- **Secrets and outside text:** rules 23 and 69.
+- **Before a commit:** rules 13, 14, 19, 43 and 56.
 - **Before a PR or merge:** rules 13, 43 and 44.
 - **Before deleting anything:** rule 67.
 - **Compacting:** rule 7.
@@ -33,10 +35,10 @@ Rules by moment.
     - Send any timeline job rule 17 calls for.
     - Show a card that starts the next chat: `start_session` with initiation "offer", titled as rule 6a says, with a brief that begins "read the roadmap, continue". Detach it once it starts (rule 60). Text that names the next chat, or a next-step button, is not the card.
     - A side session does this too when the user, not its parent, drove it to the end.
-5. **Side questions:** go in a fork. Use subagents only when the user asks.
+5. **Side questions:** go in a forked side session (`start_session` with context "fork"). Use subagents, the fork subagent included, only when the user asks.
 60. **Chat nesting:** a chat that starts another (a handoff, a next-phase chat, a suggested task) detaches it to top level right after it starts (`detach_session`), so it is not archived with its parent. Only a short side fork (rule 5) whose answer the parent needs stays nested.
 6a. **Chat names:** Title Case and short, since the sidebar cuts the end off. Set the name in your first reply that starts work, check it whenever the task changes and rename the chat if it no longer fits.
-    - Phase work: `<code> <phase name, 2-3 words>: <task>`, such as "C4 Leaf Health: Plan" or "C4 Leaf Health: Tasks 2-4".
+    - Phase work: `<code> <phase name, 2-3 words>: <task>`, where `<code>` is the phase's code in the project's roadmap, such as "C4 Leaf Health: Plan" or "C4 Leaf Health: Tasks 2-4".
     - Side questions: `<code> Side: <topic>` with the phase they came from, or `Side: <topic>` with none.
     - Design Studio: one fixed name per project, `Design Studio: <Project>`, never renamed for a job. The job goes in its first message.
     - No phase: `Admin: <job>` for housekeeping, or `<Project>: <job>` for a small project.

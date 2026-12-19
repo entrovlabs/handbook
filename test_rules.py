@@ -7,8 +7,11 @@ from install import COPIED
 
 HERE = Path(__file__).parent
 BOOK = HERE / "CLAUDE.md"
-SCANNED = [BOOK, HERE / "README.md", HERE / "team.md", *sorted((HERE / "guides").glob("*.md")),
-           *sorted((HERE / "rules").glob("*.md")), *sorted((HERE / "hooks").glob("*.py"))]
+SCANNED = [BOOK, HERE / "README.md", HERE / "team.md", HERE / "TODO.md", *sorted((HERE / "guides").rglob("*.md")),
+           *sorted((HERE / "rules").glob("*.md")), *sorted((HERE / "hooks").glob("*.py")), *sorted((HERE / "public").rglob("*.md"))]
+SCANNED = [p for p in SCANNED if p.exists()]  # the public edition has no public/ or TODO.md of its own here
+# Phase plans are a record: they quote old rule text and markers, so only their citations of live rules are checked.
+HISTORY = sorted((HERE / "docs" / "phases").glob("*.md"))
 ID = re.compile(r"^(\d+[a-z]?)\. ", re.M)
 POINTER = re.compile(r"^(\d+[a-z]?)\. (?:Merged into rule (\d+[a-z]?)|Retired)\.$")
 CITE = re.compile(r"\b[Rr]ules? (\d+[a-z]?(?:(?:, | and | to | or )\d+[a-z]?)*)")
@@ -29,21 +32,23 @@ for line in text.splitlines():
 live = set(ids) - set(pointers)
 assert all(target in live for target in pointers.values() if target), f"a merged rule points to a merged or retired one: {pointers}"
 
-for path in SCANNED:
+for path in SCANNED + HISTORY:
     body = path.read_text("utf-8")
     for line in body.splitlines():
         if POINTER.match(line):
             continue
         for group in CITE.findall(line):
             for cited in re.findall(r"\d+[a-z]?", group):
-                assert cited in live, (f"{path.name} cites rule {cited}, which is "
+                assert cited in (ids if path in HISTORY else live), (f"{path.name} cites rule {cited}, which is "
                                        f"{'merged or retired' if cited in pointers else 'not a rule'}: {line.strip()}")
-        for target in INSTALLED.findall(line):
+        for target in [] if path in HISTORY else INSTALLED.findall(line):
             target = target.rstrip(".")
             assert target in COPIED or target.endswith("/"), f"{path.name} names ~/.claude/{target}, which install.py doesn't copy"
-    found = MARKER.search(body)
+    found = None if path in HISTORY else MARKER.search(body)
     assert not found, f"{path.name} keeps a (user, date) marker, which belongs only in personal files: {found.group()}"
 
 always = [p for p in sorted((HERE / "rules").glob("*.md")) if not p.read_text("utf-8").startswith("---\npaths:")]
 assert not always, f"these load in every chat; give them a paths: line or move them to guides/: {[p.name for p in always]}"
-print(f"ok, CLAUDE.md loads {len(text.split()):,} words in every chat")
+# Claude Code drops HTML comments that stand on their own lines before loading CLAUDE.md, such as the public: lines.
+loaded = re.sub(r"^[ \t]*<!--.*?-->[ \t]*$\n?", "", text, flags=re.M)
+print(f"ok, CLAUDE.md loads {len(loaded.split()):,} words in every chat ({len(text.split()):,} in the file)")

@@ -17,7 +17,7 @@ How emails to organisations are drafted for anyone in your company, in any proje
 - **Requests:** a lead-in line such as "We would be grateful for:", then three or four bullets.
 - **Money figures:** in full, never rounded, as "Money figures" in `guides/documents.md` says.
 - **Where we stand:** an honest paragraph in the status wording the project's roadmap gives, claiming nothing more.
-- **Sign-off:** [fill in] (for example "Yours Truly," then the sender's name and "<Role>, [Company]").
+- **Sign-off:** [fill in] (for example "Yours Truly," then the sender's name and "<Role>, [Company]" or only "Yours Truly," when your email account adds a signature with name and role).
 
 ## Never
 - Mention which other organisations were contacted.
