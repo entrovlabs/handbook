@@ -18,7 +18,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
-| `project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
+| `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop
@@ -183,14 +183,15 @@ Work through this list in your fork, then run `python install.py`:
 6. Run every `test_*.py` and fix what they report.
 
 ## Start a Project
-The rules expect each project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
-Copy the `project/` folder's contents into the new project's repo and fill in each `[fill in]`:
+The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
+`install.py` puts templates for them in `~/.claude/guides/project/`. Copy what the project needs into its repo with the same paths. Fill in each `[fill in]`:
 - `CLAUDE.md`: the project's setup, direction, safety, ports and secrets (rules 21, 53 and 23).
 - `docs/project/roadmap.md`: its Now, Queue, Later and On Hold sections (rules 2, 56 and 61).
 - `docs/project/risks.md`: the risk register that plans cite and the Safety line needs (rule 4).
 - `docs/phases/phase-1-topic-plan.md`: the first plan, renamed to its topic (rules 4 and 31).
 
 Add `docs/project/security.md` once the project has sign-in (rule 24) and `docs/project/licences.md` once it uses outside data or services (rule 62).
+A small experiment may need only the `CLAUDE.md`. Add the rest when the project grows into them.
 Then start a chat in the project's folder with "read the roadmap, continue" (rule 2).
 
 ## Get Updates

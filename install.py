@@ -15,7 +15,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COPIED = ["rules/ui.md", "guides/documents.md", "guides/emails.md", "team.md", "guides/design-artifacts.md", "guides/decks.md",
-          "hooks/repo_status.py", "hooks/handbook_check.py", "hooks/notify.py", "hooks/ask_before_delete.py"]
+          "hooks/repo_status.py", "hooks/handbook_check.py", "hooks/notify.py", "hooks/ask_before_delete.py",
+          "guides/project/CLAUDE.md", "guides/project/docs/project/roadmap.md", "guides/project/docs/project/risks.md",
+          "guides/project/docs/phases/phase-1-topic-plan.md"]
 # What an older Handbook installed and this one no longer has: removed, or a rule file would keep loading in every chat.
 REMOVED = ["rules/documents.md", "rules/emails.md"]
 PERSONAL = """{imports}
