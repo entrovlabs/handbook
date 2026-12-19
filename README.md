@@ -36,7 +36,7 @@ winget install oschwartz10612.Poppler
 ```
 
 Then open a new terminal so it finds the new tools.
-LibreOffice and Poppler are for the document check in `guides/documents.md`.
+LibreOffice and Poppler are for the document check in `guides/documents.md` on a laptop without Microsoft Office. Where Office is installed, the check uses Word, PowerPoint or Excel instead.
 Skip them if you don't make documents.
 Install the Claude desktop app from https://claude.com/download and sign in.
 Install Docker Desktop (`winget install Docker.DockerDesktop`) only when a project needs a local database (rules 21 and 27).
@@ -105,7 +105,19 @@ Skip this if your team doesn't use Drive.
 Add the Google Drive connector in the Claude app and share each project's Drive folder with everyone who needs it.
 Name the folder in that project's `CLAUDE.md`, since Claude touches only those (rule 18).
 
-### 9. Start a Chat
+### 9. Set Up Auto Mode
+Run `/auto-mode-setup` in Claude Code, which teaches auto mode what is safe on your laptop.
+If the desktop app doesn't offer it, run `claude` in a terminal and type it there.
+Don't copy someone else's `autoMode` settings, since they hold that person's folder paths.
+Tell it your team's facts, such as:
+- **Workspace:** the folder that holds your projects is trusted, and the rest of your home folder is not.
+- **Repos:** your trusted remotes (`<owner>/<repo>`) and which are private. Copying into a public repo or copying secrets anywhere is not covered.
+- **Protected branch:** `main` in every repo is never force-pushed or rewritten (rule 12).
+- **Secrets:** `.env` files and the secret files each project's `CLAUDE.md` names stay on the laptop and are never printed, committed or copied (rule 23).
+
+Run it again whenever rule 27 says to.
+
+### 10. Start a Chat
 Start a new chat to load everything.
 Its first reply says which Handbook it loaded.
 

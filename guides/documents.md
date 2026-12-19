@@ -35,6 +35,13 @@ A project's own details live in its `CLAUDE.md` and roadmap: its readers' short 
 - **Wording:** no joining commas (rule 66). No semicolons (rule 64). [fill in your spelling, such as British or American].
 
 ## Checks
-- **See it before the user does:** check every document or spreadsheet made or changed, and say what the check showed. LibreOffice (`soffice --headless`) recalculates a spreadsheet's formulas and reports errors, and converts a Word file to PDF. Poppler's `pdftoppm` turns PDF pages into pictures to look at. Work on a copy: the check changes nothing in the user's file. Where each tool is installed is in the person's own `~/.claude/CLAUDE.md`. If one is missing, say so.
+- **See it before the user does:** check every document, deck or spreadsheet made or changed, and say what the check showed. Work on a copy: the check changes nothing in the user's file. Where each tool is installed is in the person's own `~/.claude/CLAUDE.md`. If one is missing, say so.
+    - **With Microsoft Office:** where it is installed, check in the app the readers will use (Word, PowerPoint or Excel), since LibreOffice draws some fonts at different widths. A title that fits on one line there can wrap in Office. Open the copy hidden and close the app when done. Opening a desktop app still needs the user's OK (rule 28).
+    - **Without Office:** LibreOffice (`soffice --headless`) recalculates a spreadsheet's formulas and reports errors. It also converts a file to PDF. Poppler's `pdftoppm` turns PDF pages into pictures to look at. Say that fonts may differ in Office.
+    - **How, in PowerShell:** drive the app through COM from a `.ps1` run in its own process.
+        - PowerPoint: `New-Object -ComObject PowerPoint.Application`, then `$pres = $app.Presentations.Open($copy, -1, -1, 0)` (read only, untitled, no window) and `$pres.Slides.Item($n).Export($png, 'PNG', 1920, 1080)`.
+        - Word: `$app.Documents.Open($copy)`, then `$doc.ExportAsFixedFormat($pdf, 17)` and `pdftoppm` for pictures.
+        - Excel: `$app.Workbooks.Open($copy)`, then `$app.Calculate()`, look for error cells and `$book.ExportAsFixedFormat(0, $pdf)`.
+        - Traps: a `.ps1` with non-ASCII text needs UTF-8 with a byte-order mark in Windows PowerShell 5.1. Collections need `.Item(n)`, not `[n]`. Font sizes need a `[single]` cast. `Quit()` alone may leave the app running. Release the COM objects (`[Runtime.InteropServices.Marshal]::ReleaseComObject`) and stop only the process the check started, by its ID, never every copy of the app.
 - **Corrections carry over:** when the user corrects how a document describes itself, check the cover, summary, headings and requests for the same slip in that reply.
 - **Full review:** when asked, read one copy from cover to appendix, then check every other copy against it for each reader.
