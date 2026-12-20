@@ -257,6 +257,24 @@ It leaves git's `fetch.prune` setting and the Handbook folder alone.
 It prints the command that undoes `fetch.prune`.
 Delete the Handbook folder yourself if you want it gone, then start a new chat.
 
+## What It Costs
+The Handbook adds a small, fixed amount to each chat.
+These numbers were measured on 2026-12-20.
+The token counts are estimates at about 4 characters per token, not counts from the official tokenizer.
+
+| What Loads | When | Size |
+|---|---|---|
+| `CLAUDE.md` | Every chat | About 6,900 tokens (27,649 characters) |
+| `rules/ui.md` | Only once a UI file is opened | About 1,600 tokens (6,450 characters) |
+| Hook lines | Each message | One or two lines |
+
+- **Against a whole chat:** in three of our chats, Claude Code's first request was about 80,000 tokens before anything was typed. The Handbook is about 9% of that.
+- **As the chat grows:** each message rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In one 90-message chat it was about 3 to 4% of the cost.
+- **On the API:** at Claude Opus 5.5 list prices on 2026-12-20, the Handbook costs about $0.06 when a chat first writes it to the cache. After that it costs about $0.0014 per message, so a 50-message chat pays about $0.13 for it. A pause longer than the cache lasts makes the next message write it again.
+- **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
+
+To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.
+
 ## Tested On
 Windows 11 with the Claude Code desktop app and Python 3.
 The pop-ups are Windows only. Other systems are untested. Reports are welcome.
