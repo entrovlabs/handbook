@@ -3,9 +3,11 @@
 Run: python install.py
 Copies the rule, guide and hook files into ~/.claude, removes ones the Handbook dropped, adds the hook and memory settings, turns on git's
 fetch.prune (rule 70), and makes sure the personal ~/.claude/CLAUDE.md imports the Handbook. It never overwrites a personal file: if one exists without the import, it stops
-at that step and says what to do."""
+at that step and says what to do.
+To stop using the Handbook: python install.py --uninstall"""
 import argparse
 import copy
+import datetime
 import json
 import os
 import shutil
@@ -80,6 +82,70 @@ def install(home):
     return True
 
 
+def unmerged(settings, wanted, before):
+    """The person's settings without the Handbook's: its hooks go, found by command as merged() does, and its other keys go back to
+    their value in before (the settings from before the Handbook), or go if before had none."""
+    out = copy.deepcopy(settings)
+    ours = {h.get("command") for groups in wanted.get("hooks", {}).values() for g in groups for h in g.get("hooks", [])}
+    hooks = out.get("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [g for g in hooks[event] if not ours & {h.get("command") for h in g.get("hooks", [])}]
+        if not hooks[event]:
+            del hooks[event]
+    if "hooks" in out and not out["hooks"]:
+        del out["hooks"]
+    for key in wanted:
+        if key != "hooks":
+            out.pop(key, None)
+            if key in before:
+                out[key] = before[key]
+    return out
+
+
+def uninstall(home, ask=input):
+    """Undoes install(): asks first, then takes the Handbook's settings and import line out and moves its files to a dated folder,
+    so nothing is deleted (rule 67). Returns False when the person says no."""
+    path, backup = home / "settings.json", home / "settings.before-Handbook.json"
+    settings = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    before = json.loads(backup.read_text("utf-8")) if backup.exists() else {}
+    new = unmerged(settings, json.loads((HERE / "settings.json").read_text("utf-8")), before)
+    line = "@" + (HERE / "CLAUDE.md").as_posix().replace(" ", "\\ ")
+    personal = home / "CLAUDE.md"
+    lines = personal.read_text("utf-8").splitlines(keepends=True) if personal.exists() else []
+    kept = [x for x in lines if x.strip() != line]
+    files = [n for n in COPIED + REMOVED + ["handbook-installed.txt", backup.name] if (home / n).is_file()]
+    moved = home / f"handbook-removed-{datetime.date.today().isoformat()}"
+    plan = []
+    if new != settings:
+        plan.append(f"- {path}: remove the Handbook's hooks and settings")
+    if kept != lines:
+        plan.append(f"- {personal}: remove the line {line}")
+    if files:
+        plan.append(f"- move to {moved}: " + ", ".join(files))
+    if not plan:
+        print(f"Nothing of the Handbook is left in {home}.")
+        return True
+    leave = ("Left as they are: git's fetch.prune setting (undo: git config --global --unset fetch.prune), your own lines in "
+             f"{personal}, and the Handbook folder {HERE}. Delete that folder yourself if you want it gone.")
+    if ask("This will:\n" + "\n".join(plan) + f"\n{leave}\nGo ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing changed.")
+        return False
+    if new != settings:  # first, so the hooks stop running before their files move
+        path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    if kept != lines:
+        personal.write_text("".join(kept), "utf-8")
+    for name in files:
+        target = moved / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(home / name), target)
+        folder = (home / name).parent
+        while folder != home and not any(folder.iterdir()):  # a folder install.py made and left empty
+            folder.rmdir()
+            folder = folder.parent
+    print(f"Handbook removed. Its files are in {moved}. Start a new chat to stop loading it.")
+    return True
+
+
 def prune_on_fetch():
     """Every fetch clears origin/... entries whose branch is gone from GitHub (rule 70). Local branches stay."""
     subprocess.run(["git", "config", "--global", "fetch.prune", "true"], check=True)
@@ -100,7 +166,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--home", type=Path, default=Path.home() / ".claude", help="where Claude's settings live")
     parser.add_argument("--test-popup", action="store_true", help="also send a test pop-up, as the first install does")
+    parser.add_argument("--uninstall", action="store_true", help="stop using the Handbook: undo this install, after asking")
+    parser.add_argument("--yes", action="store_true", help="with --uninstall: don't ask first")
     args = parser.parse_args()
+    if args.uninstall:
+        raise SystemExit(0 if uninstall(args.home, (lambda text: print(text) or "y") if args.yes else input) else 1)
     home, first = args.home, not (args.home / "hooks" / "notify.py").exists()
     prune_on_fetch()
     done = install(home)

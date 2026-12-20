@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -204,11 +205,26 @@ def setup_note(home):
     if not found or found[2] or found[1] != "main":
         return None
     where = f"\nThe Handbook folder is {book.parent}."
-    if notify.behind(book.parent, "main"):
+    behind = notify.behind(book.parent, "main")
+    if behind:
         return f"Handbook behind GitHub: pull it, then run install.py.{where}", "Handbook Behind GitHub", "Pull It, Then Run install.py"
     installed = home / "handbook-installed.txt"  # the commit install.py last ran at
     if installed.exists() and notify.run(book.parent, "git", "diff", "--name-only", installed.read_text("utf-8").strip(), "HEAD", "--", *INSTALLED):
         return f"Handbook pulled but not installed: run install.py.{where}", "Handbook Pulled but Not Installed", "Run install.py"
+    problem = gh_problem() if behind is None else None  # without this, updates go unnoticed and nothing says why
+    if problem:
+        return (f"Can't check for Handbook updates: {problem}. Fix: install the GitHub CLI (gh), then run gh auth login.{where}",
+                "Can't Check for Handbook Updates", "Install gh, Then Run gh auth login")
+    return None
+
+
+def gh_problem():
+    """Why gh can't ask GitHub, or None when it is installed and signed in. gh auth token reads only the saved token, so being
+    offline never counts as signed out."""
+    if shutil.which("gh") is None:
+        return "gh is not installed"
+    if notify.run(Path.home(), "gh", "auth", "token") is None:
+        return "gh is not signed in"
     return None
 
 

@@ -207,7 +207,30 @@ with tempfile.TemporaryDirectory() as tmp:
     assert hc.setup_note(home) is None
     git("switch", "-q", "main"), (folder / "CLAUDE.md").write_text("draft", "utf-8")
     assert hc.setup_note(home) is None
-    hc.notify.behind = real_behind
+    # GitHub can't say because gh is missing or signed out: say how to fix it, since otherwise updates go unnoticed
+    git("checkout", "-q", "--", "CLAUDE.md"), (home / "handbook-installed.txt").write_text(git("rev-parse", "HEAD"), "utf-8")
+    answer, real_gh = None, hc.gh_problem
+    for problem in ("gh is not installed", "gh is not signed in"):
+        hc.gh_problem = lambda: problem
+        notice, issue, solution = hc.setup_note(home)
+        assert notice.startswith(f"Can't check for Handbook updates: {problem}.") and "gh auth login" in notice, notice
+        assert (issue, solution) == ("Can't Check for Handbook Updates", "Install gh, Then Run gh auth login")
+    hc.gh_problem = lambda: None  # gh is fine and GitHub is only out of reach, such as offline: quiet
+    assert hc.setup_note(home) is None
+    answer = False  # GitHub answered: gh is never asked about
+    hc.gh_problem = lambda: "gh is not installed"
+    assert hc.setup_note(home) is None
+    hc.gh_problem, hc.notify.behind = real_gh, real_behind
+
+# gh_problem: missing, signed out, or fine. It only reads the local token, so being offline is never "signed out".
+real_which, real_run = hc.shutil.which, hc.notify.run
+hc.shutil.which, hc.notify.run = lambda name: None, lambda *args, **kw: "token"
+assert hc.gh_problem() == "gh is not installed"
+hc.shutil.which = lambda name: "gh"
+assert hc.gh_problem() is None
+hc.notify.run = lambda *args, **kw: None
+assert hc.gh_problem() == "gh is not signed in"
+hc.shutil.which, hc.notify.run = real_which, real_run
 
 # the check failing still gives a short pop-up
 notice, issue, solution = hc.failed("disk full")

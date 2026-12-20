@@ -217,6 +217,44 @@ Rule numbers are IDs that your projects cite, so never renumber one.
 Retire a rule by leaving its number with one line, such as `26. Retired.` Then `test_rules.py` keeps the numbers consistent.
 Add a rule with the next free number in its topic.
 
+Nothing pulls our changes by itself.
+At each chat's first message the hook asks GitHub through `gh` whether `upstream` has changed.
+If it has, the hook tells you to pull.
+If `gh` is missing or signed out, it says so instead of staying quiet.
+It stays quiet while the Handbook folder is on another branch or has uncommitted edits, so it never interrupts your own rule changes.
+
+### Stop Getting Updates
+To keep your copy as it is and never take our changes again, remove the link to our repo:
+
+```powershell
+git remote remove upstream
+```
+
+Your copy and all its history stay.
+You own its rules from then on (rule 54).
+The hook then checks only your own copy on GitHub.
+To rejoin later, add the link back and pull as above:
+
+```powershell
+git remote add upstream https://github.com/entrovlabs/handbook
+```
+
+## Stop Using the Handbook
+To undo the install on a laptop:
+
+```powershell
+python install.py --uninstall
+```
+
+It lists what it will change and asks first.
+It takes the Handbook's hooks and settings out of `~/.claude/settings.json`.
+Any setting you had there before the Handbook comes back.
+It takes the import line out of `~/.claude/CLAUDE.md` and keeps your own lines.
+It moves the files it copied into a dated `~/.claude/handbook-removed-<date>` folder, so nothing is deleted.
+It leaves git's `fetch.prune` setting and the Handbook folder alone.
+It prints the command that undoes `fetch.prune`.
+Delete the Handbook folder yourself if you want it gone, then start a new chat.
+
 ## Tested On
 Windows 11 with the Claude Code desktop app and Python 3.
 The pop-ups are Windows only. Other systems are untested. Reports are welcome.

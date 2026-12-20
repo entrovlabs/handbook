@@ -1,5 +1,6 @@
 """Run: python test_install.py (no pytest needed)."""
 import copy
+import datetime
 import json
 import os
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 import types
 from pathlib import Path
 
-from install import COPIED, HERE, REMOVED, install, popup_help, prune_on_fetch
+from install import COPIED, HERE, REMOVED, install, popup_help, prune_on_fetch, uninstall
 
 with tempfile.TemporaryDirectory() as tmp:
     # A new laptop: everything is created.
@@ -79,6 +80,37 @@ with tempfile.TemporaryDirectory() as tmp:
         prune_on_fetch()
     read = subprocess.run(["git", "config", "--file", str(config), "--list"], capture_output=True, text=True, check=True).stdout
     assert read.splitlines() == ["user.name=Mine", "fetch.prune=true"]
+# Uninstall: only what install.py added goes, the person's own settings and lines stay, and files move to a dated folder.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    mine = {"hooks": [{"type": "command", "command": "python mine.py"}]}
+    (home / "settings.json").write_text(json.dumps({"theme": "dark", "hooks": {"UserPromptSubmit": [mine]}}), "utf-8")
+    (home / "CLAUDE.md").write_text("@~/notes.md\n" + "@" + (HERE / "CLAUDE.md").as_posix().replace(" ", "\\ ") + "\nMy own rules.\n", "utf-8")
+    (home / "hooks").mkdir()
+    (home / "hooks" / "own.py").write_text("mine", "utf-8")
+    install(home)
+    before = {p: p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    asked = []
+    assert not uninstall(home, lambda text: asked.append(text) or "n")  # a no changes nothing
+    assert {p: p.read_bytes() for p in home.rglob("*") if p.is_file()} == before
+    assert "settings.json" in asked[0] and "team.md" in asked[0] and "fetch.prune" in asked[0], asked
+    assert uninstall(home, lambda text: "y")
+    after = json.loads((home / "settings.json").read_text("utf-8"))
+    assert after == {"theme": "dark", "hooks": {"UserPromptSubmit": [mine]}}, after  # autoMemoryEnabled was never theirs
+    assert (home / "CLAUDE.md").read_text("utf-8") == "@~/notes.md\nMy own rules.\n"
+    moved = home / f"handbook-removed-{datetime.date.today().isoformat()}"
+    assert all(not (home / name).exists() and (moved / name).exists() for name in COPIED)
+    assert (moved / "handbook-installed.txt").exists() and (moved / "settings.before-Handbook.json").exists()
+    assert (home / "hooks" / "own.py").read_text("utf-8") == "mine"  # their own file in a Handbook folder stays
+    assert not (home / "guides").exists()  # folders left empty go
+    # A second run has nothing left to do, and a setting they had before the Handbook comes back as it was.
+    assert uninstall(home, lambda text: "y")
+    home = Path(tmp, "before")
+    home.mkdir()
+    (home / "settings.json").write_text('{"autoMemoryEnabled": true}', "utf-8")
+    install(home)
+    uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == {"autoMemoryEnabled": True}
 # Rule 71: the test pop-up. A stand-in catches it, so running the tests never shows one.
 sent = []
 sys.modules["notify"] = types.SimpleNamespace(popup=lambda *args: sent.append(args))
