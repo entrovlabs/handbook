@@ -152,6 +152,16 @@ def prune_on_fetch():
     subprocess.run(["git", "config", "--global", "fetch.prune", "true"], check=True)
 
 
+def next_steps():
+    """The README's laptop steps that only the person can do, printed after the first install. Reprint: python install.py --next-steps"""
+    return ("Still to do yourself, from the README's Set Up a Laptop section:\n"
+            "- step 6: replace the Me: line in ~/.claude/CLAUDE.md with your name and role\n"
+            "- step 7: add the Superpowers, UI/UX Pro Max and Ponytail plugins in Claude\n"
+            "- step 8: add the Google Drive connector in the Claude app\n"
+            "- step 9: run /auto-mode-setup in Claude Code and give it the facts the README lists\n"
+            "Then start a new chat. To see this list again: python install.py --next-steps")
+
+
 def popup_help(send):
     """What to print about the Windows pop-ups (rule 71), after sending a test one if asked. It never waits for an answer."""
     if not send:
@@ -169,7 +179,10 @@ if __name__ == "__main__":
     parser.add_argument("--test-popup", action="store_true", help="also send a test pop-up, as the first install does")
     parser.add_argument("--uninstall", action="store_true", help="stop using the Handbook: undo this install, after asking")
     parser.add_argument("--yes", action="store_true", help="with --uninstall: don't ask first")
+    parser.add_argument("--next-steps", action="store_true", help="only list the setup steps you do yourself")
     args = parser.parse_args()
+    if args.next_steps:
+        raise SystemExit(print(next_steps()))
     if args.uninstall:
         raise SystemExit(0 if uninstall(args.home, (lambda text: print(text) or "y") if args.yes else input) else 1)
     home, first = args.home, not (args.home / "hooks" / "notify.py").exists()
@@ -177,4 +190,6 @@ if __name__ == "__main__":
     done = install(home)
     if os.name == "nt":
         print(popup_help(first or args.test_popup))
+    if first and done:
+        print(next_steps())
     raise SystemExit(0 if done else 1)

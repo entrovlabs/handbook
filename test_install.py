@@ -9,7 +9,7 @@ import tempfile
 import types
 from pathlib import Path
 
-from install import COPIED, HERE, REMOVED, install, popup_help, prune_on_fetch, uninstall
+from install import COPIED, HERE, REMOVED, install, next_steps, popup_help, prune_on_fetch, uninstall
 
 with tempfile.TemporaryDirectory() as tmp:
     # A new laptop: everything is created.
@@ -111,6 +111,15 @@ with tempfile.TemporaryDirectory() as tmp:
     install(home)
     uninstall(home, lambda text: "y")
     assert json.loads((home / "settings.json").read_text("utf-8")) == {"autoMemoryEnabled": True}
+# The README steps install.py can't do, each named with its step number, in order.
+steps = next_steps()
+for words in ("step 6", "Me:", "step 7", "Superpowers", "UI/UX Pro Max", "Ponytail", "step 8", "Google Drive", "step 9", "/auto-mode-setup"):
+    assert words in steps, words
+assert steps.index("step 6") < steps.index("step 7") < steps.index("step 8") < steps.index("step 9")
+# Here: README.md and public/README.md. In the public copy the public one is README.md and there is no public/ folder.
+readmes = [p.read_text("utf-8") for p in (HERE / "README.md", HERE / "public" / "README.md") if p.exists()]
+for n, title in ((6, "Fill In Your Personal File"), (7, "Add the Plugins"), (8, "Connect Google Drive"), (9, "Set Up Auto Mode")):
+    assert all(f"### {n}. {title}" in text for text in readmes), title  # the numbers it prints still match both READMEs
 # Rule 71: the test pop-up. A stand-in catches it, so running the tests never shows one.
 sent = []
 sys.modules["notify"] = types.SimpleNamespace(popup=lambda *args: sent.append(args))

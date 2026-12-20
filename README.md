@@ -110,6 +110,7 @@ python install.py
 
 Run `python install.py` again after every `git pull`, then start a new chat.
 It never overwrites your own settings or your personal `~/.claude/CLAUDE.md`.
+It doesn't add plugins, connectors or auto mode. The first run lists those steps (6 to 9), and `python install.py --next-steps` lists them again.
 Your personal `~/.claude/CLAUDE.md` starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
 Ordinary Claude chats don't read it.
 Keep the clone where it is: if it moves, the import breaks and the hook warns you.
