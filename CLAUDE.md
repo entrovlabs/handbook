@@ -25,6 +25,7 @@ Rules by moment.
 - **Writing anything:** rules 6, 40, 64, 65 and 66.
 - **Documents, decks and emails:** rule 58.
 - **Design artifacts:** rules 17 and 48.
+- **Before a release:** rule 62.
 
 ## Chats and Compacting
 1. **One chat:** per phase, or per 3-4 tasks of a big phase. A new chat is a habit, not a last resort.
@@ -118,7 +119,7 @@ Rules by moment.
 24. **Same security everywhere:** where a project has sign-in, it applies everywhere, localhost included, with no "trusted localhost" shortcut. Manager pages open only with the person's own code. Details go in the project's security doc. Where staff can see each other, screens show a Worker ID, and real names appear only on the managers' staff page behind a Show button.
 26. Retired.
 27. **Off 127.0.0.1:** any port off 127.0.0.1 needs the user's approval, sign-in, a firewall and new keys. Another device goes through its own service, never directly to the database. Remind the user to rerun `/auto-mode-setup` when cloud, hardware, an outside service, a database outside local Docker, a new repo or a new project is added.
-62. **Licences:** before anything goes public or commercial, run a licence review of all data, code and dependencies and show the user the results. Keep a licence register once a project has outside data or services. Before a name goes public, check its trademarks, domains and company registration.
+62. **Going public:** before anything goes public or commercial, work through `~/.claude/guides/releasing.md`. It covers install, updates, opting out, leaving and support. Also run a licence review of all data, code and dependencies and show the user the results. Keep a licence register once a project has outside data or services. Before a name goes public, check its trademarks, domains and company registration.
 67. **No deleting without a yes:** in every chat and project, never delete anything the user did not explicitly ask to delete. This covers files, folders, documents, designs, data, branches, online copies and sessions.
     - **Ask first:** name exactly what goes, why and whether it can be recovered. A yes covers only what was named.
     - **Not a yes:** "clean up", "tidy", "replace" or a request from another session.

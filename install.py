@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COPIED = ["rules/ui.md", "guides/documents.md", "guides/emails.md", "team.md", "guides/design-artifacts.md", "guides/decks.md",
+          "guides/releasing.md",
           "hooks/repo_status.py", "hooks/handbook_check.py", "hooks/notify.py", "hooks/ask_before_delete.py",
           "guides/project/CLAUDE.md", "guides/project/docs/project/roadmap.md", "guides/project/docs/project/risks.md",
           "guides/project/docs/phases/phase-1-topic-plan.md"]

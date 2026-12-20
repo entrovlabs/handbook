@@ -19,6 +19,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
 | `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
+| `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop
