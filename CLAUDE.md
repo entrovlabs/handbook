@@ -81,7 +81,13 @@ Rules by moment.
     - When a rule changes: as rule 54 says.
     - When loading, saving or refresh code changes: the project's refresh notes.
 15. **New docs:** go in the matching folder (`phases/`, `project/`, `guides/`). Moves use `git mv` and a link check.
-57. **Folder names:** lower case in every project, in `docs/` and code alike, such as `docs/reports/2026/`. Document files keep their own capitalised names, such as `Quarterly Report [03-12-2026].docx`.
+57. **Folder and file names:**
+    - **Folders:** lower case in every project, in `docs/` and code alike, with hyphens between words, such as `business-card/`. Never underscores.
+    - **Files in a company or document folder:** documents, notes, pictures and PDFs have Title Case names with spaces, such as `Content Plan.md`. Small words stay lower case (rule 40). Dated documents follow `~/.claude/guides/documents.md`.
+    - **Code repos:** their own docs in `phases/`, `project/` and `guides/` stay lower case with hyphens, such as `docs/project/roadmap.md`. Rename nothing there because of this rule.
+    - **Replaced versions:** one that is kept goes in a folder named `old/`. Proposals, Q&As and budgets keep a single copy instead, as `~/.claude/guides/documents.md` says.
+    - **Names that stay:** any name a tool or command looks for, such as `CLAUDE.md`, `README.md`, scripts, code files, Python packages, font files and licences. Fixed names such as `Model_01` keep their underscore.
+    - **Renaming:** fix every reference to the file in the same job. Where it is mirrored to Drive, rename the same Drive file.
 58. **Documents and emails:** before making or changing a proposal, budget, Q&A or similar, read `~/.claude/guides/documents.md`. Before drafting an email, read `~/.claude/guides/emails.md`. Before making a slide deck or presentation, read `~/.claude/guides/decks.md`. All three come from this repo's `guides/`, so change them here by PR. A project's own wording (readers, model files, folders, status) lives in its `CLAUDE.md` and roadmap.
 59. **Team details:** names, roles, emails and LinkedIn for signature blocks and sign-offs come from `~/.claude/team.md`. The sender is the person named on the `Me:` line of their own `~/.claude/CLAUDE.md`. A missing detail is a placeholder in square brackets, never guessed.
 74. **Facts:** before stating or drafting a fact about the project, read it in the file that holds it, in the same turn. Each fact lives in one file and others point to it. For outside facts, open the source page and say "not confirmed" if it can't be opened.

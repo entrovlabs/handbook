@@ -5,12 +5,12 @@ The look for proposals, budgets, Q&As and similar documents made for anyone in y
 A project's own details live in its `CLAUDE.md` and roadmap: its readers' short forms, its model files, its folders and its status wording.
 
 ## Files and Copies
-- **File names:** [fill in] (for example `[Company] <Document> for <Organisation> [DD-MM-YYYY].docx`, with `.xlsx` for a budget). Private ones add "(Private)".
+- **File names:** [fill in] (for example `[Company] <Document> for <Organisation> [DD-MM-YYYY].docx`, with `.xlsx` for a budget). Private ones add "(Private)". Other files follow rule 57.
 - **Short forms:** an organisation's own short form when it has one. The project's `CLAUDE.md` lists those it uses.
 - **One copy:** [fill in] (for example: proposals, Q&As and budgets keep a single current copy, updated in place. Replaced copies go to the Recycle Bin, never a permanent delete, rule 67).
 - **Sent copies:** a copy already sent stays exactly as sent, Word and PDF. Changes go into the unsent copies only.
 - **Shared by link:** a file shared as a cloud drive link is updated in place. Overwrite the same file and rename that same file when its name changes. Never delete it and upload a new one, so the link and its version history keep working.
-- **Folders:** [fill in] (for example: proposals sit in a `proposals` folder beside the budget). Folder names stay lower case (rule 57).
+- **Folders:** [fill in] (for example: proposals sit in a `proposals` folder beside the budget). Folder names follow rule 57.
 - **Budgets:** [fill in] (for example: an `.xlsx` with every total as a formula referring to the inputs, never a typed result).
 - **Word open:** never write to a file Word has open. Check for its `~$` lock file first.
 - **Hidden properties:** every document and spreadsheet made or changed for the user is saved without personal properties: no author, last modified by, title, subject, keywords, description, category, company or manager, and no custom properties. Dates and the save counter stay. A copy already sent is left as sent. Word puts "Last modified by" back whenever the user saves, so clear it again before sending.
