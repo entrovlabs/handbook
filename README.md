@@ -277,6 +277,17 @@ The token counts are estimates at about 4 characters per token, not counts from 
 
 To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.
 
+### Keep Long Chats Cheaper
+When a chat gets long, Claude Code compacts it: it replaces the older messages with a summary.
+On current models with a 1M context window this happens near 400K tokens by default (checked on 2026-12-24).
+A smaller size uses fewer tokens in a long chat. A bigger one keeps more detail but costs more per message.
+Type these in any chat:
+- `/autocompact` shows the size this chat uses.
+- `/autocompact 300k` changes it for the current model, in this chat and later ones.
+- `/autocompact auto` goes back to the default.
+
+We stay at 400K and start a new chat every 3-4 tasks instead of raising it (rule 1).
+
 ## Tested On
 Windows 11 with the Claude Code desktop app and Python 3.
 The pop-ups are Windows only. Other systems are untested. Reports are welcome.
