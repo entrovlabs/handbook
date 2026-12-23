@@ -38,7 +38,7 @@ Rules by moment.
     - Send any timeline job rule 17 calls for.
     - Show a card that starts the next chat: `start_session` with initiation "offer", titled as rule 6a says, with a brief that begins "read the roadmap, continue". Detach it once it starts (rule 60). Text that names the next chat, or a next-step button, is not the card.
     - A side session does this too when the user, not its parent, drove it to the end.
-5. **Side questions:** go in a forked side session (`start_session` with context "fork"). Use subagents, the fork subagent included, only when the user asks.
+5. **Side questions:** go in a forked side session (`start_session` with context "fork"). Claude may use one subagent unasked for a small read-only job, such as fetching a page or searching many files, and says so. Several at once, or deep research, need the user's yes with a rough idea of the cost.
 60. **Chat nesting:** a chat that starts another (a handoff, a next-phase chat, a suggested task) detaches it to top level right after it starts (`detach_session`), so it is not archived with its parent. Only a short side fork (rule 5) whose answer the parent needs stays nested.
 6a. **Chat names:** Title Case and short, since the sidebar cuts the end off. Set the name in your first reply that starts work, check it whenever the task changes and rename the chat if it no longer fits.
     - Phase work: `<code> <phase name, 2-3 words>: <task>`, where `<code>` is the phase's code in the project's roadmap, such as "C4 Leaf Health: Plan" or "C4 Leaf Health: Tasks 2-4".
