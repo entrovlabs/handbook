@@ -7,7 +7,8 @@ from install import COPIED
 
 HERE = Path(__file__).parent
 BOOK = HERE / "CLAUDE.md"
-SCANNED = [BOOK, HERE / "README.md", HERE / "team.md", HERE / "TODO.md", *sorted((HERE / "guides").rglob("*.md")),
+SETTINGS = HERE / "team-settings.md"
+SCANNED = [BOOK, SETTINGS, HERE / "README.md", HERE / "team.md", HERE / "TODO.md", *sorted((HERE / "guides").rglob("*.md")),
            *sorted((HERE / "rules").glob("*.md")), *sorted((HERE / "hooks").glob("*.py")), *sorted((HERE / "public").rglob("*.md"))]
 SCANNED = [p for p in SCANNED if p.exists()]  # the public edition has no public/ or TODO.md of its own here
 # Phase plans are a record: they quote old rule text and markers, so only their citations of live rules are checked.
@@ -49,6 +50,9 @@ for path in SCANNED + HISTORY:
 
 always = [p for p in sorted((HERE / "rules").glob("*.md")) if not p.read_text("utf-8").startswith("---\npaths:")]
 assert not always, f"these load in every chat; give them a paths: line or move them to guides/: {[p.name for p in always]}"
+# A mistyped import loads nothing and says nothing. One in backticks is only a mention.
+imports = re.findall(r"(?<![`\w])@([\w./~-]+)", text)
+assert SETTINGS.name in imports and SETTINGS.exists(), f"CLAUDE.md must import {SETTINGS.name}, which must exist: {imports}"
 # Claude Code drops HTML comments that stand on their own lines before loading CLAUDE.md, such as the public: lines.
-loaded = re.sub(r"^[ \t]*<!--.*?-->[ \t]*$\n?", "", text, flags=re.M)
-print(f"ok, CLAUDE.md loads {len(loaded.split()):,} words in every chat ({len(text.split()):,} in the file)")
+loaded = re.sub(r"^[ \t]*<!--.*?-->[ \t]*$\n?", "", text, flags=re.M) + SETTINGS.read_text("utf-8")
+print(f"ok, CLAUDE.md and the team settings load {len(loaded.split()):,} words in every chat")

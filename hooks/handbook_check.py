@@ -18,6 +18,7 @@ HOME = Path(__file__).resolve().parent.parent  # installed at ~/.claude/hooks/
 # shortcut: never cleaned up; sweep old ones if the folder ever grows large.
 STATE = Path(tempfile.gettempdir()) / "claude-handbook-check"
 INSTALLED = ("install.py", "settings.json", "hooks", "rules", "guides", "brand", "team.md")  # what install.py copies or reads
+SETTINGS = "team-settings.md"  # beside the Handbook's CLAUDE.md, which imports it
 MOST = 8000  # characters of changed rules to hand over
 LIMIT = 10000  # characters Claude Code passes on from one hook: anything longer becomes a file the chat isn't told to read
 
@@ -38,6 +39,12 @@ def handbook_path(home):
     return None
 
 
+def loaded_text(book):
+    """What a chat loads from the Handbook folder, in bytes: its CLAUDE.md and the team settings that file imports."""
+    settings = book.parent / SETTINGS
+    return book.read_bytes() + (b"\n" + settings.read_bytes() if settings.exists() else b"")
+
+
 def parts(book):
     """(commit, branch, edited) of the Handbook folder, or None when it has no git."""
     def git(*args):
@@ -46,7 +53,7 @@ def parts(book):
     commit = git("log", "-1", "--format=%h")
     if commit is None:
         return None
-    edited = bool(git("status", "--porcelain", "--", book.name))
+    edited = bool(git("status", "--porcelain", "--", book.name, SETTINGS))
     return commit, git("branch", "--show-current") or "detached HEAD", edited
 
 
@@ -118,7 +125,7 @@ def handbook_note(home, root, session, state, event):
         return (f"Handbook warning: Handbook file missing at {book}, so this chat has no Handbook rules. "
                 "Fix: put the Handbook folder back, or run python install.py from where it is now, then restart the chat.",
                 "Handbook File Missing", "Restore the Folder, or Rerun install.py")
-    raw = book.read_bytes()
+    raw = loaded_text(book)
     digest = hashlib.sha1(raw).hexdigest()
     state.mkdir(parents=True, exist_ok=True)
     seen, kept = state / f"{session}.txt", state / f"{digest}.md"

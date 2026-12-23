@@ -5,6 +5,8 @@ These apply to every project. A project's own `CLAUDE.md` adds to them and wins 
 
 **Rule numbers are IDs:** projects cite them, so rule 13 means the same thing everywhere. They are grouped by topic, not in order. Never renumber one. A new rule goes in its topic with the next free number. Merged and retired rules keep their numbers as one-line pointers.
 
+**Team settings:** @team-settings.md holds the small values that differ from team to team, such as the time zone. A rule that says "team settings" means that file.
+
 **Other projects:** never change another project from this project's chat. Work for another project goes to a chat started in that project's own folder (`start_session` with `cwd` set to it), so its `CLAUDE.md`, hooks and tools apply there. Naming the folder in the brief is not enough. A fork shares no code and syncs no fixes with its parent unless the project says so.
 
 **Direction:** each project's `CLAUDE.md` states its current direction and links its status. Anything the user put on hold stays on hold until the user lifts it.
@@ -62,7 +64,7 @@ Rules by moment.
     - **Before a PR or merge:** the full suite passes, from a fresh copy where the project has a script for that (such as `test_fresh.py`).
 44. **Keeping up:** merge main into your branch daily and before every PR, then test as rule 43 says.
 70. **Branch cleanup:** merged branches are cleared in three places.
-    - **On GitHub:** every repo has "Automatically delete head branches" on. Turn it on when a repo is created, in Settings > General > Pull Requests or with `gh repo edit <owner>/<repo> --delete-branch-on-merge`.
+    - **On GitHub:** every repo has "Automatically delete head branches" on. Turn it on when a repo is created, in Settings > General > Pull Requests or with `gh repo edit <account>/<repo> --delete-branch-on-merge`, with the GitHub account in the team settings.
     - **Outdated `origin/...` entries:** everyone has `git config --global fetch.prune true`, which clears them at every fetch. `install.py` sets it.
     - **Finished branches, no yes needed:** Claude removes a branch without asking in chat only if this chat finished the branch's work and the branch is not active. Then it says what went. Use `git branch -d`, never `-D`.
     - **Active** means any of these: not fully merged (after `git fetch`, `git branch -a --merged origin/main` doesn't list it), an open PR, checked out in any folder or worktree, or more work planned on it.
@@ -84,7 +86,8 @@ Rules by moment.
 59. **Team details:** names, roles, emails and LinkedIn for signature blocks and sign-offs come from `~/.claude/team.md`. The sender is the person named on the `Me:` line of their own `~/.claude/CLAUDE.md`. A missing detail is a placeholder in square brackets, never guessed.
 
 ## Writing and Replies
-6. **Dates:** always absolute, never "tomorrow". Use 2026-11-02 in chat, code and docs. Documents use the formats in `guides/documents.md`.
+6. **Dates:** always absolute, never "tomorrow". Use 2026-11-02 in code and docs. Replies in chat use the chat date format in the team settings. Documents use the formats in `guides/documents.md`.
+    - **Time zone:** show every date and time in the time zone in the team settings. Convert foreign deadlines and keep the original beside them in the roadmap only.
 40. **Text and screens:** Title Case for headings, tabs, buttons, labels, dropdown options, table headers and tags. Small words (a, an, and, as, at, by, for, in, of, on, or, the, to, vs) stay lower case unless first. Sentence case for sentences. Scientific names in italics. Stored keys never change for presentation. The Handbook always takes a capital H in text, but a repo address or a command keeps its exact spelling.
 47. **Writing style:** in a README, one line per sentence. New log entries go at the end of a list.
 49. **Replies:** short and plain, with short fun-fact explanations where useful. A fun fact is only what you know or checked this session, never a guess stated as fact.
@@ -104,7 +107,7 @@ Rules by moment.
     - [CODE ONLY]: repo files only, no database or running server.
 21. **Ports:**
     - Everything listens on 127.0.0.1 only, and nothing opens to the Wi-Fi. Bind explicitly (`"127.0.0.1:5433:5433"`), never a bare port or `0.0.0.0`.
-    - Each project keeps its own block, so projects can run at once. The last digit is the program and the third is the purpose: everyday `xx6x`, a second copy +10, Claude's checks +30 (an app on 8865: 8875 for a second copy, 8895 for Claude's checks). A project's existing ports stay.
+    - Each project keeps its own block, so projects can run at once. The last digit is the program and the third is the purpose, numbered as the team settings say. A project's existing ports stay.
     - Never reuse a reserved number. List every port in one doc in the project.
 22. **Role names:** use plain role names, in code too: Real, Snapshot, Demo, Feature Branch Demo, Test Bench, Check. Database names show their role (`<project>_demo`, `<project>_check_<pid>`). Leftover sweeps use `starts_with`, never `LIKE`. Sweeping a database this chat did not make needs a yes (rule 67).
 25. **Snapshot:** an exact copy of the Real data. Real and Demo start empty, and only a preview for outside readers is preloaded. Any Real change refreshes the Snapshot in the same step, and a new migration also goes to the Demo. Never put sample data in Real, Demo or Snapshot.
@@ -177,6 +180,7 @@ Rules by moment.
 ## Team and Rules
 42. **Where things go:** automatic memory is off (`~/.claude/settings.json`), so nothing goes there.
     - Company rules and hooks: this Handbook repo, set up by its `install.py`.
+    - A value that differs from team to team, such as the time zone: the team settings.
     - A person's own preferences: their `~/.claude/CLAUDE.md`.
     - How the user works in every project: this file, saved right after a project's rule changes if they agree (rule 54).
     - A project's rules, its team's and its setup: its `CLAUDE.md`.
@@ -184,7 +188,7 @@ Rules by moment.
     - Findings and decisions from a phase: that phase's plan.
 45. **Owners:** one per phase, named in the roadmap. Once a third person joins the team, also one each for Real database changes, the preview republish and the Drive copies.
 54. **Changing rules:**
-    - **Who:** only the Handbook's owner changes it, by a PR here. Anyone else's rule idea, or a rule decided in another project's chat, goes in their own `~/.claude/CLAUDE.md`, marked "(user, date)", and is sent to the owner to move in by PR. The marker is dropped when it moves.
+    - **Who:** only the Handbook's owner (team settings) changes it, by a PR here. Anyone else's rule idea, or a rule decided in another project's chat, goes in their own `~/.claude/CLAUDE.md`, marked "(user, date)", and is sent to the owner to move in by PR. The marker is dropped when it moves.
     - **When to propose one:** when the user corrects the same thing twice, when one mistake cost real rework or risked data or secrets, or when the user says "always" or "never" or makes a choice that later work must keep. Give its wording, why and where it goes. Not for a one-off decision (phase doc), status (roadmap), or what a test, hook or code can enforce: prefer those. First look for a rule to sharpen or delete instead of adding one. If a rule was broken, say so and sharpen it or propose a hook. Add nothing without the user's yes.
     - **When one changes:** change the file that holds it in the same commit, and ask "universal too?", showing the general wording. A rule that can't wait for a phase to end gets its own small PR.
 55. **Old project memory:** automatic memory is off everywhere. The first time a project with notes in `~/.claude/projects/<its folder>/memory/` is active again, do this before other work: read the notes and show the user a sorted list of rules for its `CLAUDE.md`, status for its roadmap's Now section, findings for its phase docs, and what is stale. On a yes that names the notes to be removed (rule 67), move them, back up and remove the notes, and remove any project setting or hook the universal files now cover. Also drop from its `CLAUDE.md` any rule the Handbook has since removed, such as laptop only.

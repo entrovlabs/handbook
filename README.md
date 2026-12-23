@@ -8,6 +8,7 @@ They load in every chat, so Claude works the same way in every repo.
 | File | What It Does |
 |---|---|
 | `CLAUDE.md` | The rules, loaded in every chat through an import in your `~/.claude/CLAUDE.md` |
+| `team-settings.md` | Your team's settings: time zone, chat date format, Handbook owner, GitHub account and port numbers. Loaded with `CLAUDE.md` in every chat |
 | `rules/ui.md` | UI rules, loaded only when Claude opens a UI file |
 | `hooks/ask_before_delete.py` | Makes Claude Code ask you before it runs a delete command or delete tool (rule 67). The top of the file lists what it can't see |
 | `hooks/handbook_check.py` | Shows which Handbook a chat loaded and gives an open chat the rules that changed after a merge |
@@ -177,12 +178,13 @@ gh api -X PUT repos/<owner>/<repo>/automated-security-fixes
 
 ## Make It Yours
 Work through this list in your fork, then run `python install.py`:
-1. **`team.md`:** replace the example row with your team.
-2. **Your personal file:** set the `- **Me:** <your name>, <your role>` line in `~/.claude/CLAUDE.md`, so documents and emails sign as you.
-3. **`guides/`:** fill in each `[fill in]` or delete a guide you don't need and its name from `COPIED` in `install.py` and from rule 58.
-4. **`CLAUDE.md`:** read every rule. Change what doesn't fit your team, such as the port block in rule 21 and the owner in rule 54.
-5. **`TODO.md`:** replace the example reminder or keep the table empty.
-6. Run every `test_*.py` and fix what they report.
+1. **`team-settings.md`:** set your time zone, chat date format, Handbook owner, GitHub account and port numbers. It works as it is, so change only what doesn't fit.
+2. **`team.md`:** replace the example row with your team.
+3. **Your personal file:** set the `- **Me:** <your name>, <your role>` line in `~/.claude/CLAUDE.md`, so documents and emails sign as you.
+4. **`guides/`:** fill in each `[fill in]` or delete a guide you don't need and its name from `COPIED` in `install.py` and from rule 58.
+5. **`CLAUDE.md`:** read every rule. Change what doesn't fit your team.
+6. **`TODO.md`:** replace the example reminder or keep the table empty.
+7. Run every `test_*.py` and fix what they report.
 
 ## Start a Project
 The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
@@ -213,7 +215,7 @@ python install.py
 ```
 
 Your edits stay and ours are added. Where you changed a line that we changed too, git stops and marks both versions in the file. Keep the one you want, then commit.
-This happens most in `CLAUDE.md` rules you edited. It is rare in `team.md` and the guides, since we seldom change them.
+This happens most in `CLAUDE.md` rules you edited. It is rare in `team-settings.md`, `team.md` and the guides, since we seldom change them.
 
 Rule numbers are IDs that your projects cite, so never renumber one.
 Retire a rule by leaving its number with one line, such as `26. Retired.` Then `test_rules.py` keeps the numbers consistent.
@@ -259,12 +261,12 @@ Delete the Handbook folder yourself if you want it gone, then start a new chat.
 
 ## What It Costs
 The Handbook adds a small, fixed amount to each chat.
-These numbers were measured on 2026-12-20.
+These numbers were measured on 2026-12-20, the first row on 2026-12-23.
 The token counts are estimates at about 4 characters per token, not counts from the official tokenizer.
 
 | What Loads | When | Size |
 |---|---|---|
-| `CLAUDE.md` | Every chat | About 6,900 tokens (27,649 characters) |
+| `CLAUDE.md` and `team-settings.md` | Every chat | About 7,200 tokens (28,861 characters) |
 | `rules/ui.md` | Only once a UI file is opened | About 1,600 tokens (6,450 characters) |
 | Hook lines | Each message | One or two lines |
 

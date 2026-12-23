@@ -88,6 +88,15 @@ with tempfile.TemporaryDirectory() as tmp:
     # a new chat is told how far its rules go too
     assert check(session="new")[0].startswith("Handbook: abc on main, every rule up to 5, loaded at chat start")
     hc.parts = real_parts
+    # the team settings load with the Handbook, so a changed value is handed over too, on its own
+    (book / "team-settings.md").write_text("| Time zone | A | 6 |\n| Port numbers | B | 21 |\n", "utf-8")
+    check("SessionStart"), check()
+    (book / "team-settings.md").write_text("| Time zone | C | 6 |\n| Port numbers | B | 21 |\n", "utf-8")
+    notice = check()[0]
+    assert "Also 1 other line." in notice and "| Time zone | C | 6 |" in notice and "Port numbers" not in notice, notice
+    assert check() is None
+    (book / "team-settings.md").unlink()
+    check("SessionStart"), check()
     # too much to hand over, or a chat whose loaded text was never kept: warned on every message until it restarts
     write("\n".join(f"{n}. **Long:** {'x' * 200}" for n in range(1, 60)))
     for _ in range(2):
