@@ -24,7 +24,7 @@ Rules by moment.
 - **Before deleting anything:** rule 67.
 - **Compacting:** rule 7.
 - **Ending a chat:** rules 3 and 60.
-- **Writing anything:** rules 6, 40, 64, 65 and 66.
+- **Writing anything:** rules 6, 40, 64, 65, 66 and 74.
 - **Documents, decks and emails:** rule 58.
 - **Design artifacts:** rules 17 and 48.
 - **Before a release:** rule 62.
@@ -84,6 +84,7 @@ Rules by moment.
 57. **Folder names:** lower case in every project, in `docs/` and code alike, such as `docs/reports/2026/`. Document files keep their own capitalised names, such as `Quarterly Report [03-12-2026].docx`.
 58. **Documents and emails:** before making or changing a proposal, budget, Q&A or similar, read `~/.claude/guides/documents.md`. Before drafting an email, read `~/.claude/guides/emails.md`. Before making a slide deck or presentation, read `~/.claude/guides/decks.md`. All three come from this repo's `guides/`, so change them here by PR. A project's own wording (readers, model files, folders, status) lives in its `CLAUDE.md` and roadmap.
 59. **Team details:** names, roles, emails and LinkedIn for signature blocks and sign-offs come from `~/.claude/team.md`. The sender is the person named on the `Me:` line of their own `~/.claude/CLAUDE.md`. A missing detail is a placeholder in square brackets, never guessed.
+74. **Facts:** before stating or drafting a fact about the project, read it in the file that holds it, in the same turn. Each fact lives in one file and others point to it. For outside facts, open the source page and say "not confirmed" if it can't be opened.
 
 ## Writing and Replies
 6. **Dates:** always absolute, never "tomorrow". Use 2026-11-02 in code and docs. Replies in chat use the chat date format in the team settings. Documents use the formats in `guides/documents.md`.
@@ -196,3 +197,4 @@ Rules by moment.
     - Reminders not tied to one project go in the Handbook's `TODO.md`. When a project gets its own roadmap, its reminders there move to that roadmap's Later section.
     - A trigger is an event or an absolute date (rule 6), never "next month".
     - Reminders are committed, since some trigger long after the chat. One rides along in the current branch's next commit and is listed in its commit question. With no branch open, it gets a small one-file branch and PR (rule 13).
+73. **Collaborations:** a project with outside teammates who don't follow this Handbook says in its own `CLAUDE.md` which of these rules still hold and which relax, before anyone is invited.
