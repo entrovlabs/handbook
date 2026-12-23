@@ -82,7 +82,7 @@ Rules by moment.
     - When loading, saving or refresh code changes: the project's refresh notes.
 15. **New docs:** go in the matching folder (`phases/`, `project/`, `guides/`). Moves use `git mv` and a link check.
 57. **Folder and file names:**
-    - **Folders:** lower case in every project, in `docs/` and code alike, with hyphens between words, such as `business-card/`. Never underscores.
+    - **Folders:** lower case in `docs/` and code alike, with hyphens between words, such as `meeting-notes/`. Never underscores.
     - **Files in a company or document folder:** documents, notes, pictures and PDFs have Title Case names with spaces, such as `Content Plan.md`. Small words stay lower case (rule 40). Dated documents follow `~/.claude/guides/documents.md`.
     - **Code repos:** their own docs in `phases/`, `project/` and `guides/` stay lower case with hyphens, such as `docs/project/roadmap.md`. Rename nothing there because of this rule.
     - **Replaced versions:** one that is kept goes in a folder named `old/`. Proposals, Q&As and budgets keep a single copy instead, as `~/.claude/guides/documents.md` says.
