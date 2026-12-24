@@ -26,6 +26,13 @@ They load in every chat, so Claude works the same way in every repo.
 ## Set Up a Laptop
 Work through these steps in order on each Windows 11 laptop.
 
+Want Claude to walk you through it? Install Git and the Claude desktop app (step 1) and clone this repo (the `git clone` line in step 4).
+Then open a Claude Code chat in the cloned folder and type:
+
+```text
+Read README.md and help me set up this laptop, step by step.
+```
+
 ### 1. Install the Tools
 Run these in PowerShell. `winget` comes with Windows 11.
 
