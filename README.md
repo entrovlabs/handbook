@@ -21,6 +21,8 @@ They load in every chat, so Claude works the same way in every repo.
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
 | `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
 | `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
+| `guides/collaborations.md` | How Claude works on a project with outside teammates, such as a hackathon or group project. Read only by projects that opt in (rule 73) |
+| `guides/collaborations/` | The README, ROADMAP, `AGENTS.md` and `CLAUDE.md` templates for that project's first commit |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop

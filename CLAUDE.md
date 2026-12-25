@@ -29,6 +29,7 @@ Rules by moment.
 - **Documents, decks and emails:** rule 58.
 - **Design artifacts:** rules 17 and 48.
 - **Before a release:** rule 62.
+- **Starting a collaboration:** rule 73.
 
 ## Chats and Compacting
 1. **One chat:** per phase, or per 3-4 tasks of a big phase. A new chat is a habit, not a last resort.
@@ -206,4 +207,4 @@ Rules by moment.
     - Reminders not tied to one project go in the Handbook's `TODO.md`. When a project gets its own roadmap, its reminders there move to that roadmap's Later section.
     - A trigger is an event or an absolute date (rule 6), never "next month".
     - Reminders are committed, since some trigger long after the chat. One rides along in the current branch's next commit and is listed in its commit question. With no branch open, it gets a small one-file branch and PR (rule 13).
-73. **Collaborations:** a project with outside teammates who don't follow this Handbook says in its own `CLAUDE.md` which of these rules still hold and which relax, before anyone is invited.
+73. **Collaborations:** a project with outside teammates who don't follow this Handbook (a bootcamp, hackathon, competition or university group) opts in by putting the switch line from `~/.claude/guides/collaborations/CLAUDE.md` in its own `CLAUDE.md`. Its chats then read `~/.claude/guides/collaborations.md` before any work. The guide says which rules still hold and which relax. Its setup checklist is done before anyone is invited. Company projects never read it.
