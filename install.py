@@ -35,7 +35,10 @@ Add your own below, such as your editor and how much explanation you like.
 def merged(settings, wanted):
     """The person's settings plus the Handbook's; nothing of theirs is removed, and no hook is added twice."""
     out = copy.deepcopy(settings)  # a shallow copy shared the hooks lists, so a new hook looked like no change and was never saved
-    out.update({k: v for k, v in wanted.items() if k != "hooks"})
+    out.update({k: v for k, v in wanted.items() if k not in ("hooks", "permissions")})
+    for kind, rules in wanted.get("permissions", {}).items():  # lists of rules, so ours join theirs
+        theirs = out.setdefault("permissions", {}).setdefault(kind, [])
+        theirs += [rule for rule in rules if rule not in theirs]
     hooks = out.setdefault("hooks", {})
     for event, groups in wanted.get("hooks", {}).items():
         present = hooks.setdefault(event, [])
@@ -84,8 +87,8 @@ def install(home):
 
 
 def unmerged(settings, wanted, before):
-    """The person's settings without the Handbook's: its hooks go, found by command as merged() does, and its other keys go back to
-    their value in before (the settings from before the Handbook), or go if before had none."""
+    """The person's settings without the Handbook's: its hooks go, found by command as merged() does, its permission rules go unless
+    before (the settings from before the Handbook) had them, and its other keys go back to their value in before, or go if it had none."""
     out = copy.deepcopy(settings)
     ours = {h.get("command") for groups in wanted.get("hooks", {}).values() for g in groups for h in g.get("hooks", [])}
     hooks = out.get("hooks", {})
@@ -95,8 +98,16 @@ def unmerged(settings, wanted, before):
             del hooks[event]
     if "hooks" in out and not out["hooks"]:
         del out["hooks"]
+    permissions = out.get("permissions", {})
+    for kind, rules in wanted.get("permissions", {}).items():
+        had = before.get("permissions", {}).get(kind, [])
+        permissions[kind] = [rule for rule in permissions.get(kind, []) if rule not in rules or rule in had]
+        if not permissions[kind]:
+            del permissions[kind]
+    if "permissions" in out and not permissions:
+        del out["permissions"]
     for key in wanted:
-        if key != "hooks":
+        if key not in ("hooks", "permissions"):
             out.pop(key, None)
             if key in before:
                 out[key] = before[key]

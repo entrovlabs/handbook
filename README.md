@@ -14,7 +14,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `hooks/handbook_check.py` | Shows which Handbook a chat loaded and gives an open chat the rules that changed after a merge |
 | `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub. It also lists open PRs |
 | `hooks/notify.py` | Shared helpers and the Windows pop-ups |
-| `settings.json` | The hook settings `install.py` merges into yours |
+| `settings.json` | The hook and memory settings `install.py` merges into yours, and the deny rules that stop Claude's file tools opening `.env` and `*-auth.json` files (rule 23). A script can still read those files, so keep real keys out of them where you can |
 | `install.py` | Copies the files into `~/.claude`, merges the settings and adds the import |
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
@@ -259,6 +259,7 @@ python install.py --uninstall
 
 It lists what it will change and asks first.
 It takes the Handbook's hooks and settings out of `~/.claude/settings.json`.
+Your own permission rules stay.
 Any setting you had there before the Handbook comes back.
 It takes the import line out of `~/.claude/CLAUDE.md` and keeps your own lines.
 It moves the files it copied into a dated `~/.claude/handbook-removed-<date>` folder, so nothing is deleted.

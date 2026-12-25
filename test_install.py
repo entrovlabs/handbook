@@ -111,6 +111,34 @@ with tempfile.TemporaryDirectory() as tmp:
     install(home)
     uninstall(home, lambda text: "y")
     assert json.loads((home / "settings.json").read_text("utf-8")) == {"autoMemoryEnabled": True}
+# Rule 23: the deny rules for secrets files join the person's own permissions, never replace them, and only ours leave on uninstall.
+deny = json.loads((HERE / "settings.json").read_text("utf-8")).get("permissions", {}).get("deny", [])
+assert "Read(//**/.env)" in deny and "Read(//**/*-auth.json)" in deny, deny
+assert not any(".env.*)" in rule or ".example" in rule for rule in deny)  # .env.example stays readable, and an allow can't undo a deny
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp, "own")
+    home.mkdir()
+    own = {"permissions": {"allow": ["Bash(npm test)"], "deny": ["Read(//**/mine.txt)", deny[0]], "defaultMode": "acceptEdits"}}
+    (home / "settings.json").write_text(json.dumps(own), "utf-8")
+    for _ in range(2):  # a rerun adds nothing twice
+        install(home)
+        got = json.loads((home / "settings.json").read_text("utf-8"))["permissions"]
+        assert got == {**own["permissions"], "deny": own["permissions"]["deny"] + deny[1:]}, got
+    # A rule they added after the install stays too, and so does one of ours that they had before it.
+    settings = json.loads((home / "settings.json").read_text("utf-8"))
+    settings["permissions"]["allow"].append("Bash(git status)")
+    (home / "settings.json").write_text(json.dumps(settings), "utf-8")
+    uninstall(home, lambda text: "y")
+    own["permissions"]["allow"].append("Bash(git status)")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == own
+    # With no permissions before the Handbook, none are left behind.
+    home = Path(tmp, "none")
+    home.mkdir()
+    (home / "settings.json").write_text('{"theme": "dark"}', "utf-8")
+    install(home)
+    assert json.loads((home / "settings.json").read_text("utf-8"))["permissions"] == {"deny": deny}
+    uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == {"theme": "dark"}
 # The README steps install.py can't do, each named with its step number, in order.
 steps = next_steps()
 for words in ("step 6", "Me:", "step 7", "Superpowers", "UI/UX Pro Max", "Ponytail", "step 8", "Google Drive", "step 9", "/auto-mode-setup"):
