@@ -68,7 +68,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 
 **Picked per audit:**
 - Repeated or unused code and screens.
-- Cosmetics on real screens.
+- Cosmetics on real screens, as "Run a Cosmetic Check" below says. Always picked before anyone outside first uses it and after a big redesign, unless it has no screens.
 - Two people at once.
 - Time, time zones and wrong clocks.
 - AI results that claim more than was measured.
@@ -103,6 +103,16 @@ It goes in `docs/project/audit-<date>.md`, such as `audit-2026-11-02.md`, and st
 - **A second look:** open the code of every finding again and run the serious ones from a clean start. Some fall away.
 - **Try a suggested fix** before it goes in the report or mark it "not tried".
 - **Also list** what was checked and sound. Then list what was not checked and why.
+
+## Run a Cosmetic Check
+Part of check 6, in a chat of its own. Our first one found 22 cosmetic findings and 3 real screen bugs that the main audit had missed.
+
+- **Set up:** real screens on throwaway data, as in "Look and Change Nothing" above.
+- **Try:** every page and dialog at 1024, 1280, 1440 and 1920 px wide, in light and dark. Add phone width where people use it on a phone. Fill them with no data, normal data and very full data.
+- **Look for:** things that overlap, get cut off or don't line up. Also small text, small touch areas, weak contrast and two names or date formats for the same thing.
+- **Compare with** the project's UI rules and name the rule each finding breaks.
+- **Report:** real bugs (S1, S2) apart from cosmetic findings (C1, C2). Each has its screen, width, theme and place in the code. Then list what was not seen.
+- **After the fixes:** look at the same screens again. Add a test where one can hold the fix, such as the smallest text size.
 
 ## After the Audit
 1. **The user picks.** Nothing is fixed before that. Say which ones must come before the next release or install.
