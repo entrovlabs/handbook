@@ -21,6 +21,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
 | `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
 | `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
+| `guides/audits.md` | When an audit is due, the 17 checks every project goes through, how to run an audit and what happens after (rule 75) |
 | `guides/collaborations.md` | How Claude works on a project with outside teammates, such as a hackathon or group project. Read only by projects that opt in (rule 73) |
 | `guides/collaborations/` | The README, ROADMAP, `AGENTS.md` and `CLAUDE.md` templates for that project's first commit |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
@@ -271,18 +272,18 @@ Delete the Handbook folder yourself if you want it gone, then start a new chat.
 
 ## What It Costs
 The Handbook adds a small, fixed amount to each chat.
-These numbers were measured on 2026-12-20, the first row on 2026-12-23.
+These numbers were measured on 2026-12-27.
 The token counts are estimates at about 4 characters per token, not counts from the official tokenizer.
 
 | What Loads | When | Size |
 |---|---|---|
-| `CLAUDE.md` and `team-settings.md` | Every chat | About 7,200 tokens (28,861 characters) |
+| `CLAUDE.md` and `team-settings.md` | Every chat | About 8,100 tokens (32,221 characters) |
 | `rules/ui.md` | Only once a UI file is opened | About 1,600 tokens (6,450 characters) |
 | Hook lines | Each message | One or two lines |
 
-- **Against a whole chat:** in three of our chats, Claude Code's first request was about 80,000 tokens before anything was typed. The Handbook is about 9% of that.
-- **As the chat grows:** each message rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In one 90-message chat it was about 3 to 4% of the cost.
-- **On the API:** at Claude Opus 5.5 list prices on 2026-12-20, the Handbook costs about $0.06 when a chat first writes it to the cache. After that it costs about $0.0014 per message, so a 50-message chat pays about $0.13 for it. A pause longer than the cache lasts makes the next message write it again.
+- **Against a whole chat:** in six of our chats, Claude Code's first request was about 92,000 tokens, the first message included. The Handbook is about 9% of that.
+- **As the chat grows:** each message rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those six chats, each 81 to 96 requests long, it was about 1 to 2% of the cost.
+- **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.06 when a chat first writes it to the cache. After that it costs about $0.0016 per message, so a 50-message chat pays about $0.14 for it. A pause longer than the cache lasts makes the next message write it again.
 - **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
 
 To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.

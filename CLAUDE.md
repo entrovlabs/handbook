@@ -29,6 +29,7 @@ Rules by moment.
 - **Documents, decks and emails:** rule 58.
 - **Design artifacts:** rules 17 and 48.
 - **Before a release:** rule 62.
+- **When an audit is due:** rule 75.
 - **Starting a collaboration:** rule 73.
 
 ## Chats and Compacting
@@ -179,6 +180,9 @@ Rules by moment.
 34. Merged into rule 34a.
 35. **Run commands:** every change ends with the commands to reset and run it, and its links, in the order they must run. On Windows always use PowerShell, in a `powershell` code block (Bash forms such as `rm -rf` fail there), and always the project's own environment (venv Python), never the system's. For Real data: no demo flag and no reset.
 38. **Someone editing:** never force a page reload or install an update while someone is editing.
+75. **Audits:** before planning or running one, read `~/.claude/guides/audits.md`. It holds the 17 checks every project goes through and how to run an audit.
+    - **Due:** before anyone outside the team first uses the project, before it goes public or commercial and after a phase that changes sign-in, saving, updates or payments. While people use it, also 6 months after the last audit. Claude says when one is due and the user picks the scope.
+    - **How:** read only, on throwaway data. The user picks what gets fixed. A new chat that built none of the fixes rechecks them all.
 
 ## UI
 39. **UI rules:** in `~/.claude/rules/ui.md`, loaded when a UI file is opened. Before planning or doing screen work, re-read them and name the ones used, in the plan too. Design tasks use UI/UX Pro Max. A project's own UI doc wins.
