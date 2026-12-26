@@ -14,7 +14,7 @@ The detail behind rules 17 and 48 in the Handbook's `CLAUDE.md`, which hold the 
 
 ## Design Studio Checklist (Rule 48)
 Stated before the session's first action.
-1. Artifacts are made only in this session, named for its task (rule 6a).
+1. Artifacts are made only in this session, named `Design Studio: <Project>` (rule 6a).
 2. Re-read the roadmap doc, since the build session edits it, and take risk numbers from the risk register.
 3. Design as the Design bullet above says.
 4. Update in place, and never delete an artifact or drive copy without the user's yes.
@@ -23,3 +23,4 @@ Stated before the session's first action.
 7. Name it as the Names bullet above says.
 8. Keep pictures in the drive only, never in the repo, as the Drive only bullet above says. In a shared checkout don't commit or switch branches without the user's yes (rule 13), and list what's left for the build session.
 9. Report the link, what changed and what wasn't checked.
+10. Before ending, save the design choices and user corrections that are only in this chat to the project's `docs/guides/design-artifacts.md`. Create it if missing, and commit it as rule 13 says. Then ask to archive this chat.
