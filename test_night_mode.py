@@ -26,6 +26,9 @@ assert re.findall(r"env\.get\((.+?)\)", code) == ["'CLAUDE_CODE_HOST_SESSION_ID'
 assert re.findall(r"prompt\.submit\((.+?)\)", code) == ["{ text, asUser: true, consent: 'Started night mode' }"]
 assert re.findall(r"(?:decision|behavior): '(\w+)'", code) == ["deny", "deny"] and "'allow'" not in code
 
+# The bar names the version that the manifest has. A mod can't read its own manifest, so the number stands in both.
+assert re.findall(r"VERSION = '(.+?)'", code) == re.findall(r'"version": "(.+?)"', (MOD / ".claude-plugin/plugin.json").read_text("utf-8"))
+
 # install.py copies every file of it except the tests, and nothing else from skills/.
 there = {p.relative_to(HERE).as_posix() for p in MOD.rglob("*") if p.is_file()}
 needed = {name for name in there if "/tests/" not in name}

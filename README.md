@@ -264,15 +264,18 @@ The chat carries on with its other work.
 The bar above the message box shows it in the desktop app, the terminal and VS Code.
 
 1. Press **Set Up**, type the time you are back or press **No End** and switch on what the chat may do alone.
-2. Press **Show Text** to read the night text. It is your yes for what it names until the end (rule 13).
+2. Press **Show Text** to read what goes out. The night text is one line and your yes for what it names until the end (rule 13). Below it stand the rules that night mode itself gives Claude. They only limit.
 3. Press **Start**. That sends the text for you. While Claude is answering it waits for the end of that answer. In a new chat it goes out with your first message, so Claude knows the task.
+4. Press **Edit** to change a night that runs. It opens the same settings. **Save** sends the new text and the old one ends with it. **Cancel** changes nothing.
 
-`/night 13:00`, `/night on` for no end and `/night off` do the same as **Start** and **Stop**.
+`/night 13:00`, `/night on` for no end and `/night off` do the same as **Start** and **Stop**. While a night runs the first two change it.
 A night started this way takes the switches you used last.
 
-- **What it can't approve:** merges, deletes and [ACTUAL] data have no switch. No question gets a yes.
+- **What it can't approve:** deletes and [ACTUAL] data have no switch. No question gets a yes.
+- **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night or to a chat that this one starts. Claude then merges only this chat's own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
+- **The version** stands in the bar, such as v1.3.0.
 - **Only your own press sends the text:** where Claude Code doesn't take it, the text goes into the message box or stands in the bar with **Copy**. Then nothing is approved before you send it yourself.
-- **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete.
+- **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete. **Save** ends it in the other chats too, since their text would be the old one.
 - **Auto mode only:** it starts when Auto is chosen below the message box. It changes no settings. What auto mode decides by itself goes on as by day.
 - **In the morning:** the amber **Skipped** opens the list of what got a no. **×** removes a line, **Clear All** removes them all and **Undo** brings them back until your next message.
 - **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. Night mode lasts through a restart. `/clear` ends it.
@@ -374,7 +377,7 @@ Models before Claude 4.7 need fewer tokens for the same text.
 - **As the chat grows:** each step Claude takes rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those twelve chats, each 78 to 96 steps long, it was about 1 to 2% of the cost.
 - **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.09 when a chat first writes it to the cache. After that it costs about $0.0022 per step, so a chat of 50 steps pays about $0.20 for it. A pause longer than the cache lasts makes the next step write it again.
 - **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
-- **Night mode:** nothing by day. The night text has about 930 characters and each no about 300.
+- **Night mode:** nothing by day. The night text has about 220 characters, its rules about 1,300 (1,800 with Merge) and each no about 300. A compaction sends the rules once more.
 
 To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.
 

@@ -3,7 +3,7 @@ import { expect, mock, test as kit } from 'claude-code/testing'
 import type { Engine, Plugin, TestBody, TestOptions } from 'claude-code/testing'
 
 import type { May, Night } from '../types'
-import { CARD, GONE, nightText } from '../hooks/words'
+import { CARD, CHANGED, COPIED, GONE, nightText, OVER as ENDED, rulesText, VERSION } from '../hooks/words'
 
 const at = (...parts: [number, number, number, number, number]) => new Date(...parts).getTime()
 const EVENING = at(2026, 11, 27, 23, 5)
@@ -31,7 +31,7 @@ const TALK = [{ role: 'user', text: 'Build the header.', toolUses: [] }, { role:
 
 type World = {
   now?: number; kept?: Night; mode?: string; box?: string; isBoxHidden?: boolean; isFilled?: boolean; isListBroken?: boolean; isUsageBroken?: boolean; isBoxBroken?: boolean
-  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; during?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; started?: string; usage?: object[]
+  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; isQuick?: boolean; openedAt?: number; isCompactSkipped?: boolean; during?: () => Promise<unknown>; atRead?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; started?: string; usage?: object[]
 }
 
 /** The kit stops a test after 5 seconds. On a busy computer the first one, which also loads the mod, took longer, so here each gets 30. */
@@ -68,7 +68,9 @@ function world(on: On, given: World = {}) {
   if (given.list) bringBack('skipped' as never, given.list)
   on('state.get', { plugin: 'night-mode', key: 'night' }, (_, e, next) => seen.isStateBroken ? ({ deny: 'no answer' }) : next(e))
   if (given.isListBroken) on('state.set', { plugin: 'night-mode', key: 'skipped' }, () => ({ deny: 'no room' }))
-  on('prompt.read', () => given.isBoxBroken ? Promise.reject(new Error('no answer')) : ({ value: { text: given.isBoxHidden ? '' : seen.box, cursor: 0 } }))
+  // The clock stands still in a test, so a person who takes their time has opened Set Up long ago
+  if (!given.isQuick) on('state.set', { plugin: 'night-mode', key: 'setup' }, (_, e, next) => next(e.value ? { ...e, value: { ...(e.value as object), openedAt: given.openedAt ?? 0 } } as never : e))
+  on('prompt.read', async () => { await given.atRead?.(); return given.isBoxBroken ? Promise.reject(new Error('no answer')) : ({ value: { text: given.isBoxHidden ? '' : seen.box, cursor: 0 } }) })
   on('prompt.fill', (_, e) => {
     if (given.isFilled === false) return { isFilled: false, refusal: 'no_composer' }
     seen.fills++
@@ -95,8 +97,13 @@ function world(on: On, given: World = {}) {
   on('tool.check', () => (given.verdict ?? { decision: 'ask', reason: 'This may delete something (rule 67).', hook: 'PreToolUse' }) as never)
   on('classic.PermissionRequest', () => ({}))
   on('tool.call', async () => { await given.during?.(); return { result: [{ type: 'text', text: given.started ?? '' }] } })
-  const told = () => session.appended().filter(({ door }) => door === 'note').map(({ message }) => JSON.stringify(message.content))
-  return { clock, seen, told }
+  on('session.compact', (_, e) => (given.isCompactSkipped ? { skip: 'not now' } : { messages: e.messages }) as never)
+  const notes = () => session.appended().filter(({ door }) => door === 'note').map(({ message }) => (message.content as unknown as { text: string }[]).map(({ text }) => text).join(''))
+  const isRules = (text: string) => text.startsWith('The rules of the user')
+  /** What Claude was told, and by itself the rules that go with a night text. */
+  const told = () => notes().filter(text => !isRules(text))
+  const rules = () => notes().filter(isRules)
+  return { clock, seen, told, rules }
 }
 
 const typed = ($: Engine, args: string, kind = 'composer') =>
@@ -572,7 +579,7 @@ test('a new night ends the one before, also in the chats that one started', asyn
   const { seen, told } = world(on, { kept: OPEN, store: { [KEY]: true } })
   await typed($, '13:00')
   expect(seen.store.has(KEY)).toBe(false)
-  expect(told()).toEqual([expect.stringContaining('The user stopped night mode')])
+  expect(told()).toEqual([expect.stringContaining('The user changed night mode')])
   expect((await $.tool.check(DELETE)).reason).toContain('until Monday, 28-12-2026, 13:00')
 })
 
@@ -1383,4 +1390,458 @@ test('every surface that has the bar can draw each of its states', async ($, on)
     await ui.press({ key: 'stop' })
     await ui.unmount()
   }
+})
+
+/** The bar of a chat that is under way, with a night that Start began and whose text has come in. */
+async function running($: Engine, more: object = {}) {
+  const ui = await $.ui.mount({ ...BAR, ...more })
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  await enter($, TEXT)
+  return ui
+}
+
+test('Edit opens the running night above the bar, and Cancel or a second press changes nothing', async ($, on) => {
+  const { seen, told } = world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.input({ key: 'until', text: '7:30', kind: 'change' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  seen.store.set('last', { time: '09:00', may: ALL }) // another chat began a night since
+  for (const close of ['cancel', 'edit']) {
+    await ui.press({ key: 'edit' })
+    expect((await ui.find({ key: 'until' }))?.props.value).toBe('07:30')
+    expect([(await ui.find({ key: 'commit' }))?.text, (await ui.find({ key: 'push' }))?.text]).toEqual(['✓ Commit', 'Push and PR'])
+    expect((await ui.find({ key: 'start' }))?.text).toBe('Save')
+    const all = (await ui.findAll({ type: 'Box' }))[0]!.text
+    expect(all.indexOf('Until:')).toBeLessThan(all.indexOf('Night Mode Until Monday')) // the bar with Stop stays below it
+    await ui.press({ key: 'next' })
+    await ui.press({ key: close })
+    expect(await ui.find({ key: 'until' })).toBeUndefined()
+  }
+  expect([seen.sent.length, told()]).toEqual([1, []])
+  expect((await $.tool.check(DELETE)).reason).toContain('until Monday, 28-12-2026, 07:30')
+})
+
+test('Save replaces the night: Claude hears of it, reads the new text once and the no never stops', async ($, on) => {
+  const { clock, seen, told } = world(on)
+  const ui = await running($)
+  await clock.advance(MINUTE)
+  await ui.press({ key: 'edit' })
+  await ui.input({ key: 'until', text: '14:00', kind: 'change' })
+  await ui.press({ key: 'push' })
+  await Promise.all([ui.press({ key: 'start' }), ui.press({ key: 'start' }), $.tool.check(DELETE).then(({ decision }) => expect(decision).toBe('deny'))])
+  const text = nightText({ until: ONE + HOUR, may: { ...ALL, push: false } })
+  expect(seen.sent.map(sent => sent.text)).toEqual([TEXT, text])
+  expect(told()).toEqual([expect.stringContaining('The user changed night mode')])
+  expect(await enter($, text)).toBe(text)
+  expect(told().at(-1)).toContain('was about an earlier night mode')
+  expect(await ui.find({ key: 'until' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'Night Mode Until Monday, 28-12-2026, 14:00' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Next Chats' })).toBeDefined()
+})
+
+test('a question that comes up in the middle of a Save gets its no too', async ($, on) => {
+  const given: World = {}
+  world(on, given)
+  const ui = await running($)
+  const said: string[] = []
+  given.atRead = async () => { said.push((await $.tool.check(DELETE)).decision) }
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  expect(said).toEqual(['deny'])
+})
+
+test('a double click on Set Up opens it and does not close it again', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAR)
+  await Promise.all([ui.press({ key: 'setup' }), ui.press({ key: 'setup' })])
+  expect(await ui.find({ key: 'until' })).toBeDefined()
+})
+
+test('Save without a change only closes', async ($, on) => {
+  const { seen, told } = world(on)
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  expect(await ui.find({ key: 'until' })).toBeUndefined()
+  expect([seen.sent.length, told()]).toEqual([1, []])
+})
+
+test('an edit while the first text still waits: only the new one counts', async ($, on) => {
+  const { seen } = world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'commit' })
+  await ui.press({ key: 'start' })
+  expect(await enter($, TEXT)).toBe(GONE)
+  expect(await enter($, seen.sent[1]!.text)).toContain('Not approved: commits, pushes and PRs')
+})
+
+test('a time becomes No End and back, and only an open night warns about its other chats', async ($, on) => {
+  const { seen } = world(on)
+  const ui = await running($)
+  const open = () => [...seen.store.keys()].filter(key => key.startsWith('open:')).length
+  const warns = async () => (await ui.find({ type: 'Text', text: 'Save Also Stops Night Mode in the Chats It Started' })) !== undefined
+  await ui.press({ key: 'edit' })
+  expect(await warns()).toBe(false)
+  await ui.press({ key: 'noend' })
+  await ui.press({ key: 'start' })
+  expect([open(), seen.sent.at(-1)?.text]).toEqual([1, OPEN_TEXT])
+  await ui.press({ key: 'edit' })
+  expect([(await ui.find({ key: 'noend' }))?.text, await warns()]).toEqual(['✓ No End', true])
+  await ui.press({ key: 'noend' })
+  expect((await ui.find({ key: 'until' }))?.props.value).toBe('13:00')
+  await ui.press({ key: 'next' })
+  await ui.press({ key: 'start' })
+  expect([open(), seen.sent.at(-1)?.text]).toEqual([0, nightText({ until: ONE, may: { ...ALL, next: false } })])
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'noend' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  expect(await warns()).toBe(false) // it could start none
+})
+
+test('an edit that cannot be saved leaves the night as it is and says why', async ($, on) => {
+  const given: World = {}
+  const { seen, told } = world(on, given)
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await ui.input({ key: 'until', text: '25:00', kind: 'change' })
+  await ui.press({ key: 'start' })
+  expect((await ui.find({ type: 'Text', text: 'Type the Time as 13:00' }))?.props.color).toBe('warning')
+  await ui.press({ key: 'noend' })
+  given.isLocked = true
+  await ui.press({ key: 'start' })
+  expect(await ui.find({ type: 'Text', text: 'Could Not Save. Try Again' })).toBeDefined()
+  given.mode = 'default'
+  await ui.press({ key: 'start' })
+  expect((await ui.find({ type: 'Text', text: 'Switch to Auto Below the Message Box First' }))?.props.bold).toBe(true)
+  expect([seen.sent.length, told()]).toEqual([1, []])
+  expect((await $.tool.check(DELETE)).reason).toContain('until Monday, 28-12-2026, 13:00')
+})
+
+test('a new date asks for Save again', async ($, on) => {
+  const { clock, seen } = world(on, { now: ONE - 3 * HOUR })
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await ui.input({ key: 'until', text: '10:01', kind: 'change' })
+  await clock.set(ONE - 3 * HOUR + 90_000)
+  await ui.press({ key: 'start' })
+  expect(await ui.find({ type: 'Text', text: 'New Date. Press Save Again' })).toBeDefined()
+  expect(seen.sent).toHaveLength(1)
+})
+
+test('Stop and the end close an open Edit, and a Save that comes too late starts nothing', async ($, on) => {
+  const { clock, seen } = world(on, { now: LATE })
+  await begin($) // the look at the clock each minute
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'stop' })
+  expect([await ui.find({ key: 'until' }), await ui.find({ key: 'setup' })]).toEqual([undefined, expect.anything()])
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'noend' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  for (const key of [...seen.store.keys()]) if (key.startsWith('open:')) seen.store.delete(key) // a Stop in another chat
+  await ui.press({ key: 'start' })
+  expect(seen.sent).toHaveLength(2)
+  expect(await $.tool.check(DELETE)).toMatchObject({ decision: 'ask' })
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  await clock.advance(3 * MINUTE)
+  expect([await ui.find({ key: 'until' }), await ui.find({ key: 'setup' })]).toEqual([undefined, expect.anything()])
+})
+
+test('an open night with a wrong time in Edit says so and is no Save without a change', async ($, on) => {
+  const { seen } = world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'noend' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  await ui.input({ key: 'until', text: '25:00', kind: 'change' })
+  await ui.press({ key: 'start' })
+  expect((await ui.find({ type: 'Text', text: 'Type the Time as 13:00' }))?.props.color).toBe('warning')
+  expect(seen.sent).toHaveLength(1)
+})
+
+test('/night closes an open Edit, whose values are old by then', async ($, on) => {
+  world(on)
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await typed($, '14:00')
+  expect(await ui.find({ key: 'until' })).toBeUndefined()
+})
+
+test('an Edit that is still open when the clock passes the end is never drawn as a Set Up with Start', async ($, on) => {
+  const { clock } = world(on, { now: LATE })
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await clock.advance(3 * MINUTE)
+  const later = await $.ui.mount(BAR)
+  expect([await later.find({ key: 'start' }), await later.find({ key: 'setup' })]).toEqual([undefined, expect.anything()])
+  await later.press({ key: 'setup' })
+  expect((await later.find({ key: 'start' }))?.text).toBe('Start')
+})
+
+test('in a chat without a message an edit still waits for the first one, and Claude hears of no change', async ($, on) => {
+  const given: World = { rows: [] }
+  const { seen, told } = world(on, given)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  const text = nightText({ until: ONE, may: { ...ALL, push: false } })
+  expect([seen.sent, told()]).toEqual([[], []])
+  expect(await say($, 'Fix the header')).toMatchObject({ text: `Fix the header\n\n${text}` })
+  expect(await enter($, `Fix the header\n\n${text}`, YOURS)).toContain(text)
+  expect(told()).toEqual([])
+})
+
+test('/night with another time changes a running night the same way', async ($, on) => {
+  const { seen, told } = world(on)
+  await running($)
+  await typed($, '14:00')
+  expect(seen.box).toBe(nightText({ until: ONE + HOUR, may: ALL })) // the kit's stand-in sends nothing for a typed command
+  expect(told()).toEqual([expect.stringContaining('The user changed night mode')])
+})
+
+for (const surface of ['desktop', 'vscode', 'terminal'] as const) {
+  test(`${surface}: Edit stands last, where Start was, and beside it the list and an old text make room`, async ($, on) => {
+    world(on, { isRefused: true, isFilled: false })
+    const ui = await $.ui.mount({ ...BAR, surface })
+    await ui.press({ key: 'setup' })
+    await ui.press({ key: 'start' })
+    await $.tool.check(DELETE)
+    await ui.press({ key: 'skipped' })
+    const buttons = async () => (await place(ui, 'edit'))[1].children.map((child: Node) => child.props?.key)
+    expect(await buttons()).toEqual(['skipped', 'copy', 'stop', 'edit'])
+    await ui.press({ key: 'edit' })
+    expect(await buttons()).toEqual(['stop', 'edit'])
+    expect([await ui.find({ key: 'close' }), await ui.find({ type: 'Text', text: TEXT })]).toEqual([undefined, undefined])
+    await ui.press({ key: 'cancel' })
+    expect(await ui.find({ key: 'close' })).toBeDefined()
+  })
+}
+
+test('a Start or a Save during an answer: a no says that the new text is still to come, until it is here', async ($, on) => {
+  const { seen, told } = world(on)
+  const ui = await $.ui.mount({ ...BAR, props: { ...BAR.props, isWorking: true } })
+  const why = async () => (await $.tool.check(DELETE)).reason
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  expect(await why()).toContain('has not reached you yet')
+  await enter($, TEXT)
+  expect(await why()).not.toContain('has not reached you yet')
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  expect(told().join()).not.toContain('The user stopped night mode')
+  expect(await why()).toContain('has not reached you yet')
+  await enter($, seen.sent[1]!.text)
+  expect(await why()).not.toContain('has not reached you yet')
+  await ui.press({ key: 'stop' })
+  expect(told().at(-1)).toContain('The user stopped night mode')
+})
+
+test('a new chat without a card that needs a permission gets the no for that', async ($, on) => {
+  world(on, { verdict: { decision: 'ask', rule: 'another folder' } })
+  await running($)
+  const call = { tool: CARD, tool_use_id: 't9', input: { initiation: 'user_asked', title: 'Website: Links', cwd: 'C:/x' } }
+  expect((await $.tool.check(call as never)).reason).toContain('a permission question and no card')
+  const answer = await $.classic.PermissionRequest({ tool_name: CARD, tool_input: call.input } as never)
+  expect(JSON.stringify(answer)).toContain('a permission question and no card')
+})
+
+for (const [how, given] of WAYS) {
+  test(`a night text that goes out ${how} brings its rules along, and one that is taken out brings none`, async ($, on) => {
+    const { rules } = world(on, given)
+    const ui = await $.ui.mount(BAR)
+    await ui.press({ key: 'setup' })
+    await ui.press({ key: 'start' })
+    expect(rules()).toEqual([])
+    if (how === 'with the first message') {
+      await say($, 'Fix the header')
+      await enter($, `Fix the header\n\n${TEXT}`, YOURS)
+    } else await enter($, TEXT, how === 'by hand' ? YOURS : OURS)
+    expect(rules()).toEqual([rulesText({ until: ONE, may: ALL })])
+    await ui.press({ key: 'stop' })
+    await enter($, TEXT)
+    expect(rules()).toHaveLength(1)
+  })
+}
+
+test('a line that the person changed before sending it has the rules beside it too', async ($, on) => {
+  const { rules } = world(on, { isRefused: true })
+  await running($)
+  await enter($, 'Night mode is on until I am back. I approve: commit.', YOURS)
+  expect(rules()).toHaveLength(2)
+})
+
+test('a chat that another one started reads the rules, also when its note comes after its first message', async ($, on) => {
+  const { clock, seen, rules } = world(on, { id: 'local_new' })
+  await begin($)
+  await enter($, TEXT, YOURS)
+  expect(rules()).toEqual([])
+  seen.store.set('chat:local_new', { until: ONE, may: ALL, step: 'sent' })
+  await clock.advance(MINUTE)
+  expect(rules()).toEqual([rulesText({ until: ONE, may: ALL })])
+})
+
+test('after a compaction Claude reads the rules again, by day and before the text is in it reads none', async ($, on) => {
+  const given: World = {}
+  const { rules } = world(on, given)
+  const compact = (more: object = {}) => $.session.compact({ trigger: 'auto', messages: TALK, ...more } as never)
+  await compact()
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  await compact()
+  expect(rules()).toEqual([])
+  await enter($, TEXT)
+  await compact()
+  expect(rules()).toHaveLength(2)
+  given.isCompactSkipped = true
+  await compact()
+  expect(rules()).toHaveLength(2)
+})
+
+test('Merge is off each time Set Up opens, and neither the next night nor a started chat gets it', async ($, on) => {
+  const { seen } = world(on, { started: '(session_id: local_1)', verdict: { decision: 'allow' } })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  const merge = async () => (await ui.find({ key: 'merge' }))?.text
+  expect(await merge()).toBe('Merge')
+  await ui.press({ key: 'merge' })
+  expect(await merge()).toBe('✓ Merge')
+  await ui.press({ key: 'start' })
+  expect(seen.sent[0]?.text).toBe(nightText({ until: ONE, may: { ...ALL, merge: true } }))
+  await ui.press({ key: 'edit' })
+  expect(await merge()).toBe('✓ Merge') // Edit shows the running night
+  await ui.press({ key: 'cancel' })
+  await $.tool.call({ tool: CARD, title: 'C4' } as never)
+  expect((seen.store.get('chat:local_1') as Night).may).toEqual(ALL)
+  expect(seen.store.get('last')).toEqual({ time: '13:00', may: ALL })
+  await ui.press({ key: 'stop' })
+  await ui.press({ key: 'setup' })
+  expect(await merge()).toBe('Merge')
+  await ui.press({ key: 'cancel' })
+  await typed($, '13:00')
+  expect(seen.box).toBe(TEXT)
+})
+
+test('a note or a remembered switch from another program never brings a merge', async ($, on) => {
+  const { seen } = world(on, { id: 'local_new', store: { last: { time: '13:00', may: { ...ALL, merge: true } }, 'chat:local_new': { until: ONE, may: { ...ALL, merge: true }, step: 'sent' } } })
+  await begin($)
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Next Chats' })).toBeDefined()
+  await typed($, 'off')
+  await typed($, '13:00')
+  expect(seen.box).toBe(TEXT)
+})
+
+test('Show Text shows the rules too', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'text' })
+  expect(await ui.find({ type: 'Text', text: rulesText({ until: ONE, may: ALL }) })).toBeDefined()
+})
+
+test('the bar names its version by day and by night', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAR)
+  const shown = async () => (await ui.find({ type: 'Text', text: `v${VERSION}` }))?.props.color
+  expect(await shown()).toBe('subtle')
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  expect(await shown()).toBe('subtle')
+})
+
+test('a fork of a chat with Merge on goes on without it, and Claude hears so once', async ($, on) => {
+  const mine: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'local_first' }
+  const { told } = world(on, { id: 'local_fork', kept: mine })
+  await $.tool.check(DELETE)
+  await $.tool.check(DELETE)
+  expect(told()).toEqual([COPIED])
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Next Chats' })).toBeDefined()
+})
+
+test('a restart of the same chat keeps Merge', async ($, on) => {
+  const { told } = world(on, { id: 'local_first' })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'start' })
+  await $.tool.check(DELETE)
+  expect(told()).toEqual([])
+  expect(await ui.find({ type: 'Text', text: 'The Night Text Is Going Out' })).toBeDefined()
+  await ui.press({ key: 'edit' })
+  expect((await ui.find({ key: 'merge' }))?.text).toBe('✓ Merge')
+})
+
+test('after a compaction an ended or replaced approval does not come back', async ($, on) => {
+  const { told } = world(on)
+  const compact = () => $.session.compact({ trigger: 'auto', messages: TALK } as never)
+  const ui = await running($)
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  await compact()
+  expect(told()).toEqual([CHANGED, CHANGED])
+  await ui.press({ key: 'stop' })
+  await compact()
+  expect(told().at(-1)).toBe(ENDED)
+})
+
+test('two messages on their way, each with the text of another night: both are taken out', async ($, on) => {
+  const { clock, seen } = world(on, { rows: [], isSlow: true })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  const first = say($, 'Fix the header')
+  await clock.advance(1000)
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'push' })
+  await ui.press({ key: 'start' })
+  const second = say($, 'And the footer')
+  await ui.press({ key: 'stop' })
+  const text = nightText({ until: ONE, may: { ...ALL, push: false } })
+  expect(await enter($, `Fix the header\n\n${TEXT}`, YOURS)).toBe('Fix the header')
+  expect(await enter($, `And the footer\n\n${text}`, YOURS)).toBe('And the footer')
+  seen.answer()
+  await Promise.all([first, second])
+})
+
+test('a fast double click on Set Up does not press Start too', async ($, on) => {
+  const { clock, seen } = world(on, { isQuick: true })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await clock.advance(499)
+  await ui.press({ key: 'start' })
+  expect(seen.sent).toEqual([])
+  expect(await ui.find({ key: 'start' })).toBeDefined() // Set Up stays open
+  await clock.advance(1)
+  await ui.press({ key: 'start' })
+  expect(seen.sent.map(({ text }) => text)).toEqual([TEXT])
+})
+
+test('a clock that is set back while Set Up is open does not block Start', async ($, on) => {
+  const { seen } = world(on, { openedAt: EVENING + MINUTE })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'start' })
+  expect(seen.sent).toHaveLength(1)
 })

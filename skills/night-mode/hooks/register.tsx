@@ -1,17 +1,19 @@
 // Night mode: a bar above the message box and /night. Until the end the person sets, or until Stop, it says no to every permission
 // question and question card and lists what it refused. It never says yes, reads no files, runs no programs and uses no
-// network. The approval for the night is the night text. The person's own press on Start sends it, once.
+// network. The approval for the night is the night text, one line. The person's own press on Start or Save
+// sends it, once. The limits of the night are a note of the mod beside it.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionAppendInput } from 'claude-code'
 
-import type { List, May, Night, Skipped } from '../types'
+import type { Form, List, May, Night, Skipped } from '../types'
 import {
-  AGAIN, allowed, CARD, clock, DATE_ERROR, day, draftIn, end, endText, GONE, isRunning, LATE, MODE_ERROR, nameOf, nextAt, nightText, noText, OPENING, pressed, SAID,
-  STORE_ERROR, TIME_ERROR, timeIn,
+  AGAIN, allowed, CARD, CHANGED, clock, COPIED, DATE_ERROR, day, draftIn, end, endText, GONE, isCard, isRunning, LATE, MODE_ERROR, nameOf, nextAt, nightText, noText, OPENING, OVER, pressed,
+  rulesText, SAID, STORE_ERROR, TIME_ERROR, timeIn, VERSION, withoutMerge,
 } from './words'
 
 const night = atom({ plugin: 'night-mode', key: 'night' } as const, null)
 const skipped = atom({ plugin: 'night-mode', key: 'skipped' } as const, { rows: [] })
+const DOUBLE_CLICK = 500 // milliseconds, as long as Windows waits for the second click by default
 const setup = atom({ plugin: 'night-mode', key: 'setup' } as const, null)
 const view = atom({ plugin: 'night-mode', key: 'view' } as const, { isListOpen: false, isHintOpen: false, page: 0 })
 const usage = atom({ plugin: 'night-mode', key: 'usage' } as const, null)
@@ -26,20 +28,35 @@ const FIRST = { time: '13:00', may: { commit: true, push: true, next: true } }
 const PAGE = 5
 const KEEP = 100 // rows kept in the list
 const MINUTE = 60_000
-let added = '' // the night text this mod last put into a message of the person, which can wait for minutes before it enters the chat
+const added: string[] = [] // the night texts this mod put into messages of the person, which can wait for minutes before they enter the chat
 
 /** The night that is on, or null. An end that has passed is closed here, so it never depends on a timer alone. */
 async function current($: EngineInterface): Promise<Night | null> {
   const { value } = await $.state.get(NIGHT)
   const isInTime = isRunning(value, await $.clock.now())
-  if (isInTime && (await isOpen($, value))) return value
-  if (value) await finish($, isInTime) // still in time and yet closed: a Stop in another chat
+  if (isInTime && (await isOpen($, value))) return value.may.merge ? ownMerge($, value) : value
+  if (value) await finish($, isInTime ? 'stopped' : 'over') // still in time and yet closed: a Stop in another chat
   return value === undefined ? pickUp($) : null
 }
 
 /** A night without an end runs in all its chats until a Stop in one of them. A store that can't be read ends nothing. */
 async function isOpen($: EngineInterface, { until, since }: Night): Promise<boolean> {
   return until !== null || $.store.get(`open:${since}`).then(Boolean, () => true)
+}
+
+/** This chat's own id in the desktop app. */
+async function chatId($: EngineInterface): Promise<string | undefined> {
+  return $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
+}
+
+/** Merge holds only in the chat where the person switched it on. A fork takes the whole night along and goes on without it. */
+async function ownMerge($: EngineInterface, tonight: Night): Promise<Night> {
+  if (tonight.chat === (await chatId($))) return tonight
+  const rest = { ...tonight, may: withoutMerge(tonight.may) }
+  const { version } = await $.state.get(NIGHT)
+  const { isSet } = await $.state.set(NIGHT, rest, { ifVersion: version, lasts: 'transcript' })
+  if (isSet) await tell($, COPIED)
+  return rest
 }
 
 /** What the store holds. A file that can't be read counts as an empty one, so night mode still starts. */
@@ -49,12 +66,14 @@ async function stored($: EngineInterface, key: string): Promise<unknown> {
 
 /** A chat that another one started at night finds that night in the store, under its own id. A note only says no: it never brings a text to send. */
 async function pickUp($: EngineInterface): Promise<Night | null> {
-  const id = await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
+  const id = await chatId($)
   const left = id ? ((await stored($, `chat:${id}`)) as Night | undefined) : undefined
   if (!isRunning(left, left?.since ?? (await $.clock.now()))) return null // none, or one that somebody made up
-  await keep($, { ...left, step: 'sent', isAgain: false })
+  await keep($, { ...left, may: withoutMerge(left.may), step: 'sent', isAgain: false })
   await surely($, () => $.store.delete(`chat:${id}`))
-  return current($) // closes one that is over by now, so Claude hears of it: the approval can stand in this chat's first message
+  const tonight = await current($)
+  if (tonight) await tell($, rulesText(tonight)) // the text can stand in this chat's first message, from before this note
+  return tonight // closed above when it is over by now, so Claude hears of it
 }
 
 /** Writes to the store. While another chat holds it that fails. Then it is tried again each minute and costs nothing else. */
@@ -62,8 +81,10 @@ async function surely($: EngineInterface, write: () => Promise<unknown>) {
   await write().catch(() => $.clock.after(MINUTE, () => void surely($, write)))
 }
 
+/** A night begins here. A form that is still open belongs to what was before it. */
 async function keep($: EngineInterface, tonight: Night) {
   await update($, night, () => tonight, { lasts: 'transcript' })
+  await update($, setup, () => null)
 }
 
 /** Where the night text is now. A night that was stopped or replaced in the meantime stays as it is. */
@@ -71,18 +92,23 @@ async function move($: EngineInterface, { since }: Night, step: Night['step']) {
   await update($, night, was => (was && was.since === since ? { ...was, step } : was), { lasts: 'transcript' })
 }
 
-async function finish($: EngineInterface, isStopped: boolean) {
+/** Closes the night that is on. `changed`: the one in `to` takes its place in the same write, so no question slips through. True when it did. */
+async function finish($: EngineInterface, how: 'stopped' | 'over' | 'changed', to: Night | null = null): Promise<boolean> {
   const { value, version } = await $.state.get(NIGHT)
-  if (!value) return
-  const { isSet } = await $.state.set(NIGHT, null, { ifVersion: version, lasts: 'transcript' })
-  if (!isSet) return // somebody else closed it at the same moment
-  await tell($, endText(value, isStopped))
+  if (!value) return false
+  const { isSet } = await $.state.set(NIGHT, to, { ifVersion: version, lasts: 'transcript' })
+  if (!isSet) return false // somebody else closed it at the same moment
+  if (how !== 'changed') {
+    await tell($, endText(value, how === 'stopped'))
+    await update($, setup, () => null) // an open Edit has nothing left to change
+  } else if (value.step !== 'next') await tell($, CHANGED) // a text that never went out needs no word about it
   try {
     const text = nightText(value)
     const { text: box } = await $.prompt.read()
     if (box.includes(text)) await $.prompt.fill({ text: draftIn(box, text) }) // an unsent night text goes with its night
   } catch {}
   if (value.until === null) await surely($, () => $.store.delete(`open:${value.since}`)) // its other chats end with it
+  return true
 }
 
 /** A line for Claude that starts no answer. Claude Code puts it behind the next message or tool result, in the order they were told. */
@@ -104,19 +130,21 @@ async function begin($: EngineInterface, typed: string | null, may: May, drawn?:
   const until = time === null ? null : nextAt(time, now)
   if (time !== null && drawn !== undefined && nextAt(time, drawn) !== until) return DATE_ERROR // that time went by while Set Up was open
   const before = await current($)
-  const isAgain = (await $.state.get(NIGHT)).value !== undefined
+  // one that is replaced before its text went out leaves nothing that Claude has read of
+  const isAgain = before?.step === 'next' ? before.isAgain : (await $.state.get(NIGHT)).value !== undefined
+  const isFirst = await isNew($) // before the line about the change, which is no message
   const since = Math.max(now, (before?.since ?? 0) + 1) // tells it from the one before, also at the same moment
   try {
     if (until === null) await $.store.set(`open:${since}`, true) // shortcut: stays there if nobody ever presses Stop, about 20 characters
   } catch {
     return STORE_ERROR // without its mark it would end at once
   }
-  await finish($, true) // one that still runs ends here, so its text and its other chats end too
-  const tonight: Night = { until, since, may, step: (await isNew($)) ? 'next' : 'way', isAgain }
-  await surely($, async () => $.store.set('last', { time: time ?? (await last($)).time, may }))
+  const tonight: Night = { until, since, may, step: isFirst ? 'next' : 'way', isAgain, chat: may.merge ? await chatId($) : undefined }
+  const isReplaced = await finish($, 'changed', tonight) // one that still runs ends here, so its text and its other chats end too
+  await surely($, async () => $.store.set('last', { time: time ?? (await last($)).time, may: withoutMerge(may) }))
   await forget($)
-  await keep($, tonight)
-  await update($, setup, () => null)
+  if (isReplaced) await update($, setup, () => null)
+  else await keep($, tonight)
   return tonight
 }
 
@@ -164,15 +192,21 @@ function isOurs({ origin }: SessionAppendInput): boolean {
   return origin.kind === 'plugin' && 'name' in origin && origin.name === 'night-mode'
 }
 
+/** True when this mod put a night text into this message of the person. */
+function inAdded(text: string): boolean {
+  return added.some(one => text.includes(one))
+}
+
 /** The same row without the approval that this mod sent or added. The person's own words stay. */
 function without(e: SessionAppendInput): SessionAppendInput {
   const content: SessionAppendInput['message']['content'] = isOurs(e) ? [{ type: 'text', text: GONE }]
-    : e.message.content.map(block => (added && block.type === 'text' ? { ...block, text: String(block.text).replace(added, '').trim() } : block))
+    : e.message.content.map(block => (block.type === 'text' && inAdded(String(block.text)) ? { ...block, text: added.reduce((text, one) => text.replace(one, ''), String(block.text)).trim() } : block))
   return { ...e, message: { ...e.message, content } }
 }
 
-async function last($: EngineInterface): Promise<typeof FIRST> {
-  return ((await stored($, 'last')) as typeof FIRST | undefined) ?? FIRST
+async function last($: EngineInterface): Promise<{ time: string; may: May }> {
+  const { time, may } = ((await stored($, 'last')) as typeof FIRST | undefined) ?? FIRST
+  return { time, may: withoutMerge(may) }
 }
 
 async function measure($: EngineInterface, isTurnOver: boolean) {
@@ -201,7 +235,7 @@ export const register: Register = on => {
     if (!TYPED.has(e.origin.kind)) return { text: 'Night mode starts and stops only when you press or type it yourself.' }
     const word = e.args.trim().toLowerCase()
     if (word === 'off') {
-      await finish($, true)
+      await finish($, 'stopped')
       return { text: 'Night Mode Is Off' }
     }
     if (!word) return { text: `${(await current($)) ? 'Night Mode Is On' : 'Night Mode Is Off'}. Type /night 13:00, /night on or /night off.` }
@@ -224,12 +258,12 @@ export const register: Register = on => {
     // Only a call of Claude's own can wait for the person. What a settings hook or another mod calls runs without a question.
     // A no there could make somebody else's guard fail, and a guard that fails lets the command through.
     if (!e.tool_use_id || next.origin.plugin !== 'engine') return verdict
-    const isCard = e.tool === CARD && (e.input as { initiation?: string } | null)?.initiation === 'offer'
+    const hasCard = isCard(e.tool, e.input)
     const isAsked = verdict.decision === 'ask' && (Boolean(verdict.hook ?? verdict.rule ?? verdict.plugin) || PERSON.has(e.tool))
-    const tonight = verdict.decision !== 'deny' && (isCard || isAsked) ? await current($) : null
+    const tonight = verdict.decision !== 'deny' && (hasCard || isAsked) ? await current($) : null
     if (!tonight) return verdict
     await note($, e.tool, e.input, verdict.reason)
-    return { decision: 'deny', reason: noText(e.tool, tonight) }
+    return { decision: 'deny', reason: noText(e.tool, tonight, hasCard) }
   })
 
   // The catch-all: Claude Code raises this only when a question would really wait for a person.
@@ -237,7 +271,7 @@ export const register: Register = on => {
     const tonight = await current($)
     if (!tonight) return next(e)
     await note($, e.tool_name, e.tool_input)
-    return { decision: { behavior: 'deny', message: noText(e.tool_name, tonight) } }
+    return { decision: { behavior: 'deny', message: noText(e.tool_name, tonight, isCard(e.tool_name, e.tool_input)) } }
   })
 
   on('tool.call', { tool: CARD }, async ($, e, next) => {
@@ -245,7 +279,7 @@ export const register: Register = on => {
     const answer = await next(e)
     const id = /session_id: (local_[\w-]+)/.exec(JSON.stringify(answer.result ?? ''))?.[1]
     // shortcut: a note that no chat picks up stays in the store, about 100 characters each
-    if (tonight?.may.next && id) await surely($, () => $.store.set(`chat:${id}`, { ...tonight, step: 'sent' }))
+    if (tonight?.may.next && id) await surely($, () => $.store.set(`chat:${id}`, { ...tonight, may: withoutMerge(tonight.may), step: 'sent' }))
     return answer
   })
 
@@ -258,7 +292,7 @@ export const register: Register = on => {
     const isIn = e.text.includes(tonight?.step === 'next' ? text : OPENING)
     const isCarrier = tonight?.step === 'next' && !isIn && !e.command
     if (!tonight || !(isIn || isCarrier)) return next(e)
-    if (isCarrier) added = text
+    if (isCarrier) added.push(text)
     await move($, tonight, 'sent') // ahead of `next`, so a message that comes in meanwhile doesn't carry it too
     const entered = await next(isCarrier ? { ...e, text: `${e.text}\n\n${text}` } : e)
     if (entered.drop !== undefined) await move($, tonight, tonight.step)
@@ -273,15 +307,28 @@ export const register: Register = on => {
     const tonight = await current($)
     if (tonight && (isOurs(e) ? text === nightText(tonight) : text.includes(nightText(tonight)))) {
       if (tonight.isAgain) await tell($, AGAIN)
+      await tell($, rulesText(tonight)) // before the text goes in: if this fails, what the mod sent is taken out
       if (isOurs(e)) await move($, tonight, 'sent') // the mod never hears its own prompt.submit
       return next(e)
     }
     // Sent by hand: the words stay and Claude is warned. null: night mode was on in this chat and is over. In a new chat it was never
     // on, and its note may still be on the way
-    const isByHand = !isOurs(e) && !(added && text.includes(added))
+    const isByHand = !isOurs(e) && !inAdded(text)
+    if (isByHand && tonight) await tell($, rulesText(tonight)) // shortened first, or from an earlier night
     if (isByHand && (await $.state.get(NIGHT)).value === null) await tell($, LATE)
     return next(without(e))
   }).catch(($, e, next) => next(without(e))) // what has entered already isn't touched by this
+
+  // A compaction can lose the rules, or the word that a night is over, while the person's line stays in the summary
+  on('session.compact', async ($, e, next) => {
+    const compacted = await next(e)
+    if (e.agentId !== undefined || e.trigger === 'precompute' || compacted.skip !== undefined) return compacted
+    const tonight = await current($)
+    if (tonight?.step === 'sent') await tell($, rulesText(tonight))
+    else if (tonight?.isAgain) await tell($, CHANGED) // the text of an earlier night can stand in the summary
+    else if ((await $.state.get(NIGHT)).value === null) await tell($, OVER)
+    return compacted
+  })
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) await measure($, true)
@@ -296,7 +343,7 @@ export const register: Register = on => {
     const tonight = isRunning(kept, now) ? kept : null
     const { rows, gone = [] } = await read($, skipped)
     const { isListOpen, isHintOpen, page } = await read($, view)
-    const form = await read($, setup)
+    const form: Form | null = await read($, setup)
     const figures = await read($, usage)
     const isAuto = (await $.state.get(MODE)).value === 'auto'
     const count = `${rows.length}${rows.length === KEEP ? '+' : ''} Skipped`
@@ -309,15 +356,31 @@ export const register: Register = on => {
     const level = isLow ? { paddingBottom: 0.3 } : {}
     const label = (text: string) => <Box minWidth={13}><Text color="subtle">{text}</Text></Box>
 
-    // Takes the form off the screen and starts with it: the newest, so a switch pressed just before counts, and once, also at a double click
+    const main = tonight ? 'Save' : 'Start'
+    // Takes the form off the screen and starts or saves with it: the newest, so a switch pressed just before counts, and once, also at a double click
     const start = async () => {
-      const taken = { form: null as typeof form }
-      await update($, setup, was => ((taken.form = was), null))
+      const taken = { form: null as Form | null }
+      const pressedAt = await $.clock.now()
+      // Start appears where Set Up was, so the second press of a double click would land on it. Math.abs: a clock that is set back blocks nothing
+      await update($, setup, was => (was && Math.abs(pressedAt - (was.openedAt ?? 0)) < DOUBLE_CLICK ? was : ((taken.form = was), null)))
       if (!taken.form) return
       const { time, isNoEnd, may } = taken.form
+      if (tonight) {
+        const running = await current($)
+        if (!running) return // stopped or over in the meantime: Save changes a night and never starts one
+        const at = timeIn(time)
+        const until = isNoEnd ? null : at && nextAt(at, now)
+        if ((isNoEnd || at) && until === running.until && allowed(may) === allowed(running.may)) return // nothing changed, so there is nothing to send
+      }
       const begun = await begin($, isNoEnd ? null : time, may, now)
       if (typeof begun === 'string') await update($, setup, () => taken.form && { ...taken.form, error: begun })
       else void send($, begun) // not awaited: it comes back only after Claude's answer
+    }
+    /** Set Up and Edit. The second press on Edit closes it. */
+    const open = async () => {
+      const [running, { time, may }] = [await current($), await last($)]
+      const fresh = { time: running?.until ? clock(running.until) : time, isNoEnd: running?.until === null, may: running?.may ?? may, error: '', isTextShown: false, openedAt: await $.clock.now() }
+      await update($, setup, was => (was && running ? null : fresh))
     }
     const flip = (which: keyof May, name: string) => (
       <Button key={which} label={`${name}: ${form?.may[which] ? 'On' : 'Off'}`} dimColor={!form?.may[which]}
@@ -376,15 +439,17 @@ export const register: Register = on => {
       </Box>
     )
 
-    if (form && !tonight) {
+    const panel = (form: Form) => {
       const time = timeIn(form.time)
       const until = form.isNoEnd ? null : time ? nextAt(time, now) : undefined // undefined: no time yet
       // Set beside the empty field changes nothing while No End is on
       const type = (typed: string, error: string) =>
         update($, setup, was => was && (was.isNoEnd && !typed.trim() ? was : { ...was, time: typed, isNoEnd: false, error }))
       return (
-        <Box flexDirection="column" gap={room} padding={room && 'xs'}>
+        <Box flexDirection="column" gap={room} {...(tonight ? {} : { padding: room && 'xs' })}>
+          {tonight?.until === null && tonight.may.next && <Text color="subtle">Save Also Stops Night Mode in the Chats It Started</Text>}
           {form.isTextShown && until !== undefined && <Text color="subtle">{nightText({ until, may: form.may })}</Text>}
+          {form.isTextShown && until !== undefined && <Text color="subtle">{rulesText({ until, may: form.may })}</Text>}
           <Box {...row}>
             {label('Until:')}
             <Input key="until" placeholder="Time" value={form.isNoEnd ? '' : form.time} submitLabel="Set"
@@ -395,30 +460,33 @@ export const register: Register = on => {
             </Button>
             {until === undefined ? <Text color={form.error === TIME_ERROR ? 'warning' : 'subtle'}>{TIME_ERROR}</Text>
               : <Text>{until === null ? 'Until You Press Stop' : day(until)}</Text>}
-            {(form.error === DATE_ERROR || form.error === STORE_ERROR) && <Text color="warning">{form.error}</Text>}
+            {(form.error === DATE_ERROR || form.error === STORE_ERROR) && <Text color="warning">{form.error.replace('Start', main)}</Text>}
             <Box {...right}>
               {isAuto ? <Text color="subtle">Mode: ✓ Auto</Text> : <Text color="warning" bold={form.error === MODE_ERROR}>{MODE_ERROR}</Text>}
             </Box>
           </Box>
           <Box {...row}>
             {label('May Do Alone:')}
-            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('next', 'Start Next Chats')}</Box>
+            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', 'Start Next Chats')}</Box>
             <Box {...right}>
               <Button key="text" label={form.isTextShown ? 'Hide Text' : 'Show Text'} onPress={() => update($, setup, was => was && { ...was, isTextShown: !was.isTextShown })} />
               <Button key="cancel" label="Cancel" onPress={() => update($, setup, () => null)} />
-              <Button key="start" label="Start" variant="primary" onPress={start} />
+              <Button key="start" label={main} variant="primary" onPress={start} />
             </Box>
           </Box>
         </Box>
       )
     }
+    if (form && !kept) return panel(form)
+    const edited = tonight && form
 
     // The bar stands right above the message box, so it grows upwards: what opens stands above it and what was pressed keeps its place.
     // In a narrow window its text breaks into rows. Its buttons stay beside them, in the middle.
     return (
-      <Box flexDirection="column" gap={near}>
-        {lines}
-        {tonight?.step === 'copy' && <Text color="subtle">{nightText(tonight)}</Text>}
+      <Box flexDirection="column" gap={edited ? room : near}>
+        {edited && panel(edited)}
+        {!edited && lines}
+        {tonight?.step === 'copy' && !edited && <Text color="subtle">{nightText(tonight)}</Text>}
         {isHintOpen && <Text color="subtle">≈ is an estimate at Anthropic's list price and not a bill. The limit is your own plan's.</Text>}
         <Box gap="sm" alignItems="center" justifyContent="space-between">
           <Box gap="sm" rowGap="xs" flexWrap="wrap" {...level}>
@@ -431,13 +499,15 @@ export const register: Register = on => {
               : tonight.step === 'next' ? <Text color="warning">The Night Text Goes Out With Your Next Message</Text>
               : tonight.step === 'way' ? <Text color="subtle">{e.props.isWorking ? 'The Night Text Goes Out After This Answer' : 'The Night Text Is Going Out'}</Text>
               : <Text color="subtle">{allowed(tonight.may)}</Text>)}
+            <Text color="subtle">v{VERSION}</Text>
             {money}
           </Box>
           <Box gap="sm" flexShrink={0}>
-            {opener}
-            {tonight?.step === 'copy' && <Button key="copy" label="Copy" variant="primary" onPress={press => $.ui.copy({ text: nightText(tonight), surface: press.surface })} />}
-            {tonight ? <Button key="stop" label="Stop" onPress={() => finish($, true)} />
-              : <Button key="setup" label="Set Up" onPress={async () => { const { time, may } = await last($); await update($, setup, () => ({ time, isNoEnd: false, may, error: '', isTextShown: false })) }} />}
+            {!edited && opener}
+            {tonight?.step === 'copy' && !edited && <Button key="copy" label="Copy" variant="primary" onPress={press => $.ui.copy({ text: nightText(tonight), surface: press.surface })} />}
+            {tonight && <Button key="stop" label="Stop" onPress={() => finish($, 'stopped')} />}
+            {/* Edit stands where Start was, so a double click on Start opens it and never stops the night */}
+            {tonight ? <Button key="edit" label="Edit" onPress={open} /> : <Button key="setup" label="Set Up" onPress={open} />}
           </Box>
         </Box>
       </Box>
