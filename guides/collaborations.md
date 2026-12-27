@@ -15,6 +15,7 @@ The templates it names are in `~/.claude/guides/collaborations/`.
 
 ## What Still Holds
 
+- **Every rule this guide doesn't name** holds as it is.
 - **Safety:** the Safety line at the top of the Handbook.
 - **Secrets:** rules 19 and 23. Never commit `.env`, `*-auth.json` or keys. Never read a teammate's secrets.
 - **Deleting:** rule 67, in the shared repo and the shared folder too. A teammate's file is never deleted or renamed without their yes.

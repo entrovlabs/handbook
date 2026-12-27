@@ -20,7 +20,7 @@
 43. **Fresh check:** [fill in: such as "`scripts/test_fresh.py`, with no PR or merge unless it passes", or "none yet"].
 
 ## Ports
-21. **Ports:** [fill in: this project's block, such as 8865 everyday, 8875 second copy, 8895 Claude's checks, each bound to 127.0.0.1].
+21. **Ports:** [fill in: this project's own block, `xx6x` everyday, `xx7x` for a second copy and `xx9x` for Claude's checks, each bound to 127.0.0.1. Choose an `xx` the team settings don't list yet and have it added there].
 
 ## Security
 18. **Google Drive:** [fill in: this project's Drive folder, or "none"].

@@ -8,6 +8,9 @@
       "Read(//**/.env.development)",
       "Read(//**/.env.staging)",
       "Read(//**/.env.production)",
+      "Read(//**/.env.dev)",
+      "Read(//**/.env.prod)",
+      "Read(//**/.env.test)",
       "Read(//**/*-auth.json)"
     ]
   },
@@ -50,7 +53,8 @@
           {
             "type": "command",
             "command": "python \"$HOME/.claude/hooks/ask_before_delete.py\"",
-            "timeout": 10
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }

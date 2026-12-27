@@ -1,15 +1,59 @@
 """Run: python test_install.py (no pytest needed)."""
+import contextlib
 import copy
 import datetime
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import types
 from pathlib import Path
 
-from install import COPIED, HERE, REMOVED, install, next_steps, popup_help, prune_on_fetch, uninstall
+from install import COPIED, HERE, REMOVED, check_hooks, install, next_steps, not_ready, popup_help, prune_on_fetch, uninstall
+
+IMPORT = "@" + (HERE / "CLAUDE.md").as_posix().replace(" ", "\\ ")
+
+
+def printed(call, *args):
+    """What the call prints."""
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        call(*args)
+    return out.getvalue()
+
+
+def write(home, name, text):
+    (home / name).parent.mkdir(parents=True, exist_ok=True)
+    (home / name).write_text(text, "utf-8")
+
+
+def files_in(home):
+    return {p.relative_to(home).as_posix(): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+
+
+@contextlib.contextmanager
+def other_book(folder):
+    """A copy of this Handbook to break or change. Inside the with, install() works from there."""
+    for name in [*COPIED, "install.py", "settings.json"]:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / name, folder / name)
+    install.__globals__["HERE"] = folder
+    try:
+        yield
+    finally:
+        install.__globals__["HERE"] = HERE
+
+
+def stopped(call, *args):
+    """What the call says when it stops, or a failure when it doesn't."""
+    try:
+        call(*args)
+    except SystemExit as stop:
+        return str(stop)
+    raise AssertionError(f"{call.__name__} must stop")
+
 
 with tempfile.TemporaryDirectory() as tmp:
     # A new laptop: everything is created.
@@ -18,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert install(home)
     assert all((home / name).read_bytes() == (HERE / name).read_bytes() for name in COPIED)
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=HERE, capture_output=True, text=True).stdout.strip()
-    assert (home / "handbook-installed.txt").read_text("utf-8") == head  # the hook compares it with the folder later
+    assert (home / "handbook-installed.txt").read_text("utf-8").split("\n") == [head, *COPIED]  # the hook compares the commit with the folder later
     assert "**Me:**" in (home / "CLAUDE.md").read_text("utf-8")
     assert (HERE / "CLAUDE.md").as_posix().replace(" ", "\\ ") in (home / "CLAUDE.md").read_text("utf-8")
     first = json.loads((home / "settings.json").read_text("utf-8"))
@@ -29,6 +73,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert install(home)
     assert json.loads((home / "settings.json").read_text("utf-8")) == first
     assert "Mine." in (home / "CLAUDE.md").read_text("utf-8")
+    os.chmod(home / "settings.json", 0o444)  # with nothing to change it isn't even written, so the deny rules are never away for a moment
+    assert install(home)
+    os.chmod(home / "settings.json", 0o644)
 
     # Someone's existing setup: their settings stay, a backup is made, their CLAUDE.md is never overwritten.
     home = Path(tmp, "old")
@@ -139,9 +186,330 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads((home / "settings.json").read_text("utf-8"))["permissions"] == {"deny": deny}
     uninstall(home, lambda text: "y")
     assert json.loads((home / "settings.json").read_text("utf-8")) == {"theme": "dark"}
+# More secret files: the short spellings people use are denied too.
+assert all(f"Read(//**/.env.{name})" in deny for name in ("dev", "prod", "test")), deny
+# Rule 67: the person's own files with our names. The first install moves them aside, a rerun overwrites only ours, uninstall puts theirs back.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    own = ["rules/ui.md", "team.md", "hooks/notify.py", "hooks/repo_status.py", *REMOVED]
+    for name in own:
+        write(home, name, f"my own {name}")
+    # a hook of their own with nearly our command doesn't make it an older Handbook
+    write(home, "settings.json", json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python ~/.claude/hooks/repo_status.py"}]}]}}))
+    shutil.copyfile(HERE / "guides" / "audits.md", home / "same.md")
+    write(home, "guides/audits.md", ""), shutil.move(home / "same.md", home / "guides" / "audits.md")  # already the same as ours: nothing to save
+    said = printed(install, home)
+    aside, = home.glob("before-handbook-*")
+    assert str(aside) in said and "team.md" in said, said
+    kept = {p.relative_to(aside).as_posix(): p.read_text("utf-8") for p in aside.rglob("*") if p.is_file()}
+    assert kept == {name: f"my own {name}" for name in own}, kept
+    assert all((home / name).read_bytes() == (HERE / name).read_bytes() for name in COPIED)
+    assert "before-handbook" not in printed(install, home) and list(home.glob("before-handbook-*")) == [aside]  # what is there now is ours
+    # a file they make later with a name the Handbook once had: moved with a word about it, never deleted
+    for name in REMOVED:
+        write(home, name, "made later")
+    said = printed(install, home)
+    assert len([p for p in home.rglob("*.md") if p.read_text("utf-8") == "made later"]) == len(REMOVED) and all(name in said for name in REMOVED), said
+    asked = []
+    uninstall(home, lambda text: asked.append(text) or "y")
+    assert all((home / name).read_text("utf-8") == f"my own {name}" for name in own) and not aside.exists(), sorted(home.rglob("*"))
+    assert "put back" in asked[0], asked
+    # a second install and uninstall on the same day saves its own copies beside the first ones
+    write(home, "team.md", "my second")
+    first_day = {p: p.read_bytes() for folder in home.glob("handbook-removed-*") for p in folder.rglob("*") if p.is_file()}
+    install(home), write(home, "guides/audits.md", "edited here"), uninstall(home, lambda text: "y")
+    assert first_day and all(p.read_bytes() == data for p, data in first_day.items())
+    assert any(p.read_text("utf-8") == "edited here" for p in home.glob("handbook-removed-*/guides/audits.md"))
+    assert (home / "team.md").read_text("utf-8") == "my second"
+# An update can bring a name that is new to us and not to the person: that file moves aside as well, and an uninstall puts it back.
+# The record says which files are ours. An older one names only the commit, and when that can't be looked up either, everything is kept.
+with tempfile.TemporaryDirectory() as tmp:
+    book, late = Path(tmp, "book"), "guides/rare-rules.md"
+    with other_book(book):
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=book, check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "-q"), git("add", "-A"), git("reset", "-q", "--", late), git("commit", "-qm", "before"), git("add", "-A")
+        older = git("rev-parse", "HEAD")
+        git("commit", "-qm", "after")
+        for case in ("new record", "old record", "unknown commit"):
+            home = Path(tmp, case)
+            install(home)
+            record = home / "handbook-installed.txt"
+            assert record.read_text("utf-8").split("\n")[0] == git("rev-parse", "HEAD") and late in record.read_text("utf-8")
+            record.write_text({"new record": record.read_text("utf-8").replace(late, ""), "old record": older, "unknown commit": "0" * 40}[case], "utf-8")
+            write(home, late, "my own"), write(home, "guides/audits.md", "an older one of ours")
+            said = printed(install, home)
+            kept = {p.relative_to(home).parts[0].rsplit("-", 3)[0]: p for p in home.rglob("*") if p.is_file() and p.read_bytes() == b"my own"}
+            assert (home / late).read_bytes() == (HERE / late).read_bytes() and late in said, (case, said)
+            assert list(kept) == ["handbook-removed" if case == "unknown commit" else "before-handbook"], (case, kept)
+            assert ("guides/audits.md" in said) == (case == "unknown commit"), (case, said)  # ours is written over, unless nothing says it is ours
+            uninstall(home, lambda text: "y")
+            assert (home / late).exists() == (case != "unknown commit") and not (home / "guides/audits.md").exists(), case
+        # pulled, but not installed before the uninstall: a name that is new since then isn't ours to take along
+        home = Path(tmp, "pulled")
+        install(home)
+        record = home / "handbook-installed.txt"
+        record.write_text(record.read_text("utf-8").replace(late, ""), "utf-8"), write(home, late, "my own")
+        uninstall(home, lambda text: "y")
+        assert (home / late).read_text("utf-8") == "my own"
+        # a version that is taken back goes again with all it brought, also when the uninstall comes first. Its hook leaves the settings before
+        # the file moves: a hook without its file would block every command
+        theirs, bad = {"theme": "dark", "hooks": {"Stop": [{"hooks": [{"command": "python mine.py"}]}]}}, json.loads((HERE / "settings.json").read_text("utf-8"))
+        bad["hooks"]["PreToolUse"].append({"hooks": [{"type": "command", "command": 'python "$HOME/.claude/hooks/added.py"'}]})
+        bad["hooks"]["PreCompact"] = bad["hooks"]["SessionStart"]  # one of ours that stays, on one more event
+        bad["permissions"]["deny"].append("Read(//**/added.txt)")
+        added = ["hooks/added.py", "rules/added.md"]
+        for case in ("installed again", "uninstalled", "installed again, git can't say", "uninstalled, git can't say"):
+            home = Path(tmp, case)
+            write(home, "settings.json", json.dumps(theirs)), install(home)
+            good = json.loads((home / "settings.json").read_text("utf-8"))
+            write(book, "settings.json", json.dumps({**bad, "addedKey": True})), write(book, added[0], ""), write(book, added[1], "")
+            COPIED.extend(added), git("add", "-A"), git("commit", "-qm", "a bad one"), install(home)
+            assert all((home / name).exists() for name in added) and json.loads((home / "settings.json").read_text("utf-8"))["addedKey"]
+            del COPIED[-2:]
+            git("revert", "--no-edit", "HEAD")
+            if "can't say" in case:  # such as a download without git, or another copy than the one installed from. They edited the hook as well
+                write(home, "handbook-installed.txt", "\n".join(["0" * 40, *(home / "handbook-installed.txt").read_text("utf-8").split("\n")[1:]]))
+                edited = json.loads((home / "settings.json").read_text("utf-8"))
+                edited["hooks"]["Stop"].append({"hooks": [{"command": r"py C:\x\.claude\hooks\added.py"}]})
+                write(home, "settings.json", json.dumps(edited))
+            os.chmod(home / "settings.json", 0o444)
+            for action in (install, lambda home: uninstall(home, lambda text: "y")):
+                with contextlib.suppress(PermissionError):
+                    action(home)
+                    raise AssertionError("a settings file that can't be written must stop it")
+                assert (home / added[0]).exists(), case
+            os.chmod(home / "settings.json", 0o644)
+            install(home) if case.startswith("installed again") else uninstall(home, lambda text: "y")
+            got = json.loads((home / "settings.json").read_text("utf-8"))
+            assert not any((home / name).exists() for name in added) and all(list(home.glob(f"handbook-removed-*/{name}")) for name in added), case
+            if "can't say" in case:  # then its deny rule stays, but never a hook without its file
+                assert "added.py" not in str(got) and got["hooks"]["Stop"] == theirs["hooks"]["Stop"], (case, got)
+                continue
+            assert got == (good if case == "installed again" else theirs), (case, got)
+# A first install that is cut short isn't recorded as done, so the next one takes our own files for the person's. The uninstall gives back theirs.
+with tempfile.TemporaryDirectory() as tmp:
+    home, book = Path(tmp, "home"), Path(tmp, "book")
+    write(home, "team.md", "my own"), write(home, "settings.json", "{}")
+    os.chmod(home / "settings.json", 0o444)
+    with other_book(book):
+        try:
+            install(home)
+            raise AssertionError("a settings file that can't be written must stop it")
+        except PermissionError:
+            assert not (home / "handbook-installed.txt").exists()
+        os.chmod(home / "settings.json", 0o644), write(book, "team.md", "a newer one of ours")
+        install(home), uninstall(home, lambda text: "y")
+    assert (home / "team.md").read_text("utf-8") == "my own"
+    # after the uninstall, a file with one of our names is theirs: a second one leaves it, also when an older copy of theirs still waits
+    write(home, "guides/audits.md", "made since"), write(home, "before-handbook-2020-01-01/guides/audits.md", "from before")
+    uninstall(home, lambda text: "y")
+    assert (home / "guides/audits.md").read_text("utf-8") == "made since"
+# Their own hooks stay: one without a command, one that starts a file of our name in a project's folder and one that only mentions a file of ours
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    install(home)
+    settings = json.loads((home / "settings.json").read_text("utf-8"))
+    settings["hooks"]["Stop"] = own = [{"hooks": [{"type": "prompt", "prompt": "x"}, *({"command": command} for command in (
+        'python "$CLAUDE_PROJECT_DIR/.claude/hooks/notify.py"', '"$CLAUDE_PROJECT_DIR"/.claude/hooks/notify.py', "python .claude/hooks/notify.py",
+        "python ~/.claude/hooks/mine.py ~/.claude/hooks/notify.py", "cat ~/.claude/rules/ui.md", "cat ~/.claude/rules/emails.md", "python ~/.claude/hooks/notify.py.old"))]}]
+    write(home, "settings.json", json.dumps(settings)), install(home), uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == {"hooks": {"Stop": own}}, (home / "settings.json").read_text("utf-8")
+# Their own hook that starts a file with one of our names stays, since an uninstall puts that file back
+with tempfile.TemporaryDirectory() as tmp:
+    home, own = Path(tmp), {"hooks": {"Stop": [{"hooks": [{"command": 'python "$HOME/.claude/hooks/notify.py"'}]}]}}
+    write(home, "settings.json", json.dumps(own)), write(home, "hooks/notify.py", "mine")
+    install(home), uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == own and (home / "hooks/notify.py").read_text("utf-8") == "mine"
+# A rules folder that is a link into their own dotfiles stays a link, though moving their file aside empties it (rule 30).
+with tempfile.TemporaryDirectory() as tmp:
+    home, dotfiles = Path(tmp, "home"), Path(tmp, "dotfiles")
+    write(dotfiles, "ui.md", "mine"), home.mkdir()
+    link = home / "rules"
+    if os.name == "nt":  # a junction needs no admin rights, a symlink does
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(dotfiles)], check=True, capture_output=True)
+    else:
+        link.symlink_to(dotfiles)
+    install(home)
+    assert link.resolve() == dotfiles.resolve() and (dotfiles / "ui.md").read_bytes() == (HERE / "rules" / "ui.md").read_bytes()
+    uninstall(home, lambda text: "y")
+    assert link.resolve() == dotfiles.resolve() and (dotfiles / "ui.md").read_text("utf-8") == "mine"
+    link.rmdir() if os.name == "nt" else link.unlink()  # the link only, never its target
+# A Handbook older than the install record is known by its hooks: its files are ours, so none are kept as the person's own.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    write(home, "settings.json", (HERE / "settings.json").read_text("utf-8")), write(home, "team.md", "an older Handbook's")
+    install(home)
+    assert not list(home.glob("before-handbook-*")) and (home / "team.md").read_bytes() == (HERE / "team.md").read_bytes()
+    # uninstalled without installing this version first: taken along too, though nothing says which files were ours
+    edited = json.loads((home / "settings.json").read_text("utf-8"))
+    edited["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = r"py C:\x\.claude\hooks\ask_before_delete.py"  # by hand
+    write(home, "settings.json", json.dumps(edited)), (home / "handbook-installed.txt").unlink(), write(home, "team.md", "another older one")
+    uninstall(home, lambda text: "y")
+    assert "ask_before_delete" not in (home / "settings.json").read_text("utf-8")  # without its file it would block every command
+    assert not (home / "team.md").exists() and any(p.read_text("utf-8") == "another older one" for p in home.glob("handbook-removed-*/team.md"))
+# With no settings before the Handbook, a later version's install doesn't save ours as theirs. A copy like that from an older install.py counts for nothing.
+with tempfile.TemporaryDirectory() as tmp:
+    older = {"autoMemoryEnabled": False, "permissions": {"deny": deny[:3]}, "hooks": {"UserPromptSubmit": first["hooks"]["UserPromptSubmit"]}}
+    for saved in (False, True):
+        home = Path(tmp, str(saved))
+        for name in ("settings.json", "settings.before-Handbook.json")[:1 + saved]:
+            write(home, name, json.dumps(older))
+        install(home), uninstall(home, lambda text: "y")
+        assert json.loads((home / "settings.json").read_text("utf-8")) == {}, (saved, (home / "settings.json").read_text("utf-8"))
+    install(Path(tmp, "none")), install(Path(tmp, "none"))
+    assert not Path(tmp, "none", "settings.before-Handbook.json").exists()
+    # a copy that is there already is never written over: only that one can say what was there before the Handbook
+    home = Path(tmp, "kept")
+    write(home, "settings.json", '{"theme": "now"}'), write(home, "settings.before-Handbook.json", '{"theme": "before"}'), install(home)
+    assert (home / "settings.before-Handbook.json").read_text("utf-8") == '{"theme": "before"}'
+# A Handbook without git, unpacked inside another repo: that repo's own settings.json is never read as an older one of ours.
+with tempfile.TemporaryDirectory() as tmp:
+    home, repo = Path(tmp, "home"), Path(tmp, "repo")
+    theirs = [{"hooks": [{"type": "command", "command": "python mine.py"}]}]
+    write(home, "settings.json", json.dumps({"hooks": {"Stop": theirs}})), write(repo, "settings.json", json.dumps({"hooks": {"Stop": theirs}}))
+    for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "x"]):
+        subprocess.run(["git", *command], cwd=repo, check=True, capture_output=True)
+    with other_book(repo / "Handbook"):
+        install(home), install(home)
+    assert json.loads((home / "settings.json").read_text("utf-8"))["hooks"]["Stop"] == theirs
+# Hooks switched off, such as while one was broken: each install says so, since nothing asks before a delete until that line goes.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    assert "disableAllHooks" not in printed(install, home)
+    write(home, "settings.json", json.dumps({**first, "disableAllHooks": True}))
+    assert '"disableAllHooks"' in printed(install, home)
+    write(home, "settings.json", json.dumps({**first, "disableAllHooks": False}))
+    assert "disableAllHooks" not in printed(install, home)
+# Their own hook in one group with ours stays, with its matcher, through the install, a rerun and the uninstall.
+with tempfile.TemporaryDirectory() as tmp:
+    home, ours = Path(tmp), json.loads((HERE / "settings.json").read_text("utf-8"))["hooks"]
+    theirs = {"type": "command", "command": "python mine.py"}
+    shared = copy.deepcopy(ours)
+    shared["PreToolUse"][0]["hooks"].append(theirs)
+    write(home, "settings.json", json.dumps({"hooks": shared}))
+    apart = {"matcher": ours["PreToolUse"][0]["matcher"], "hooks": [theirs]}
+    for _ in range(2):
+        install(home)
+        assert json.loads((home / "settings.json").read_text("utf-8"))["hooks"]["PreToolUse"] == ours["PreToolUse"] + [apart]
+    settings = json.loads((home / "settings.json").read_text("utf-8"))
+    settings["hooks"]["PreToolUse"] = shared["PreToolUse"]  # they put it back beside ours
+    write(home, "settings.json", json.dumps(settings))
+    uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8"))["hooks"] == {"PreToolUse": [apart]}
+    # one of ours that they put under another event as well goes too: its file moves away, and a hook without its file can block every message
+    by_hand = [{"hooks": [{"command": "(python ~/.claude/hooks/repo_status.py); exit 0"}]}]
+    write(home, "settings.json", json.dumps({"hooks": {**ours, "Stop": ours["SessionStart"], "Notification": by_hand}}))
+    install(home), uninstall(home, lambda text: "y")
+    assert "hooks" not in json.loads((home / "settings.json").read_text("utf-8"))
+# A second uninstall finds nothing of ours, so their own .env rule and memory setting stay.
+with tempfile.TemporaryDirectory() as tmp:
+    home, mine = Path(tmp), {"autoMemoryEnabled": False, "permissions": {"deny": [deny[0]]}}
+    write(home, "settings.json", json.dumps(mine))
+    install(home)
+    for _ in range(2):
+        said = printed(uninstall, home, lambda text: "y")
+        assert json.loads((home / "settings.json").read_text("utf-8")) == mine
+    assert "Nothing of the Handbook is left" in said, said
+# Settings with null or nothing where a list belongs: an install and an uninstall leave them as they were.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    odd = {"hooks": {"Stop": None, "Notification": [None], "SessionEnd": [{"hooks": None}], "PreCompact": [], "SubagentStop": [{"hooks": []}],
+                     "UserPromptSubmit": [{"hooks": []}]}}
+    write(home, "settings.json", json.dumps(odd))
+    install(home), uninstall(home, lambda text: "y")
+    assert json.loads((home / "settings.json").read_text("utf-8")) == odd, (home / "settings.json").read_text("utf-8")
+    write(home, "settings.json", '{"hooks": null, "permissions": null}')
+    install(home)
+    assert json.loads((home / "settings.json").read_text("utf-8"))["hooks"] == json.loads((HERE / "settings.json").read_text("utf-8"))["hooks"]
+# Windows PowerShell 5.1 writes a byte-order mark: read all the same. A broken settings file stops the install before anything changes.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    (home / "settings.json").write_text('{"theme": "dark"}', "utf-8-sig"), (home / "CLAUDE.md").write_text(f"{IMPORT}\nMine.\n", "utf-8-sig")
+    assert install(home) and json.loads((home / "settings.json").read_text("utf-8"))["theme"] == "dark"
+    uninstall(home, lambda text: "y")
+    assert (home / "CLAUDE.md").read_text("utf-8-sig") == "Mine.\n" and json.loads((home / "settings.json").read_text("utf-8")) == {"theme": "dark"}
+with tempfile.TemporaryDirectory() as tmp:
+    for case in ("first install", "a later one"):
+        home = Path(tmp, case)
+        if case == "a later one":
+            install(home)
+        write(home, "settings.json", '{"theme": '), write(home, "team.md", "mine")
+        before = files_in(home)
+        for action in (install, uninstall):
+            said = stopped(action, home)
+            assert "settings.json" in said and "Nothing was changed" in said and files_in(home) == before, (case, said)
+# A Handbook with a broken settings file isn't installed, and neither is one whose delete check doesn't work: it would block every command Claude
+# gives, or let every delete through. So the check is tried before anything changes, not only read.
+with tempfile.TemporaryDirectory() as tmp:
+    home, book = Path(tmp, "home"), Path(tmp, "book")
+    install(home)
+    before = files_in(home)
+    with other_book(book):
+        check_hooks()
+        (book / "team.md").write_text("newer", "utf-8"), (book / "settings.json").write_text("<<<<<<< HEAD\n", "utf-8")
+        said = stopped(install, home)
+        assert "settings.json" in said and "Nothing was changed" in said and files_in(home) == before, said
+        hook, shared, status = "hooks/ask_before_delete.py", "hooks/notify.py", "hooks/repo_status.py"
+        for name, old, new in ((shared, '"""Shared', '<<<<<<< HEAD\n"""Shared'), (status, "def pushed():", "def pushed(:"),  # an unfinished merge
+                               (hook, "import notify\n", "import notfy\n"), (shared, "def hook_input", "def hook_inputs"),  # a wrong name, a lost helper
+                               (hook, "WINDOWS = {", "WINDOW = {"), (hook, "DOTNET = re.compile(r\"", "DOTNET = re.compile(r\"("),  # a lost constant, a broken pattern
+                               (hook, 'DELETE = {"rm", ', "DELETE = {"), (hook, "    if found:\n        print", "    if not found:\n        print"),  # it lets a delete through
+                               (hook, "    if depth > 5 or", "    if depth >= 0 or")):  # it asks about every command
+            good = (book / name).read_text("utf-8")
+            assert good.count(old) == 1, (name, old)
+            write(book, name, good.replace(old, new))
+            said = stopped(check_hooks)
+            assert "hooks" in said and "Nothing was changed" in said, (new, said)
+            write(book, name, good)
+# The Handbook's folder moved: its old import line is named, so it doesn't stay behind unnoticed. Another import that works is not.
+with tempfile.TemporaryDirectory() as tmp:
+    home, old = Path(tmp), "@C:/Gone/Hand\\ book/CLAUDE.md"
+    write(home, "other/CLAUDE.md", "mine"), write(home, "CLAUDE.md", f"@{(home / 'other' / 'CLAUDE.md').as_posix()}\n{old}\nMine.\n")
+    said = printed(install, home)
+    assert IMPORT in said and old in said and "other/CLAUDE.md" not in said, said
+    write(home, "CLAUDE.md", f"{IMPORT}\n{old}\nMine.\n")
+    assert old in printed(install, home) and old in printed(uninstall, home, lambda text: "y")
+    assert (home / "CLAUDE.md").read_text("utf-8") == f"{old}\nMine.\n"  # theirs to take out
+# What must be there first is checked before anything changes: Git, and the command python the hooks start with.
+assert not_ready(lambda name: {"git": "git", "python": sys.executable}[name]) is None
+assert "Git" in not_ready(lambda name: None if name == "git" else sys.executable)
+assert "python" in not_ready(lambda name: "git" if name == "git" else None)
+with tempfile.TemporaryDirectory() as tmp:
+    old = Path(tmp, "python.cmd" if os.name == "nt" else "python")
+    old.write_text("@echo Python 3.9.13\n" if os.name == "nt" else "#!/bin/sh\necho Python 3.9.13\n", "utf-8")
+    old.chmod(0o755)
+    assert "Python 3.9.13" in not_ready(lambda name: str(old)) and "3.11" in not_ready(lambda name: str(old))
+# The whole script, for someone who already has a personal file: the line to add and steps 6 to 9 the first time, only what is needed after.
+# This PATH has no PowerShell, so no test pop-up shows.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp, "home")
+    write(home, "CLAUDE.md", "My own rules.\n")
+    path = os.pathsep.join(str(Path(shutil.which(name)).parent) for name in ("git", "python"))
+
+    def run(*flags, book=HERE, path=path):
+        done = subprocess.run([sys.executable, str(book / "install.py"), "--home", str(home), *flags], capture_output=True, text=True, encoding="utf-8",
+                              stdin=subprocess.DEVNULL, env={**os.environ, "PATH": path, "GIT_CONFIG_GLOBAL": str(Path(tmp, "gitconfig"))})
+        return done.returncode, done.stdout + done.stderr
+    # what is missing or broken stops it before anything changes, git's own settings included
+    with other_book(Path(tmp, "book")):
+        write(Path(tmp, "book"), "hooks/notify.py", "")
+    for code, said in (run(path=str(Path(shutil.which("git")).parent)), run(book=Path(tmp, "book"))):
+        assert code == 1 and "Nothing was changed" in said and "Traceback" not in said, said
+        assert list(files_in(home)) == ["CLAUDE.md"] and not Path(tmp, "gitconfig").exists(), said
+    code, said = run()
+    assert "prune = true" in Path(tmp, "gitconfig").read_text("utf-8")
+    assert code == 1 and IMPORT in said and "step 6" in said and "step 9" in said, said
+    assert (home / "CLAUDE.md").read_text("utf-8") == "My own rules.\n"
+    write(home, "CLAUDE.md", f"{IMPORT}\nMy own rules.\n")
+    code, said = run()
+    assert code == 0 and "step 6" not in said and "Handbook installed" in said, said
+    before = files_in(home)
+    code, said = run("--uninstall")  # nobody there to answer, such as when Claude runs it: that is a no
+    assert code == 1 and "Nothing changed" in said and "Traceback" not in said and files_in(home) == before, said
 # The README steps install.py can't do, each named with its step number, in order.
 steps = next_steps()
-for words in ("step 6", "Me:", "step 7", "Superpowers", "UI/UX Pro Max", "Ponytail", "step 8", "Google Drive", "step 9", "/auto-mode-setup"):
+for words in ("step 6", "Me:", "step 7", "the Superpowers and UI/UX Pro Max plugins", "step 8", "Google Drive", "step 9", "/auto-mode-setup"):
     assert words in steps, words
 assert steps.index("step 6") < steps.index("step 7") < steps.index("step 8") < steps.index("step 9")
 # Here: README.md and public/README.md. In the public copy the public one is README.md and there is no public/ folder.

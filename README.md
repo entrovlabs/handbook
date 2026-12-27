@@ -10,17 +10,19 @@ They load in every chat, so Claude works the same way in every repo.
 | `CLAUDE.md` | The rules, loaded in every chat through an import in your `~/.claude/CLAUDE.md` |
 | `team-settings.md` | Your team's settings: time zone, chat date format, Handbook owner, GitHub account and port numbers. Loaded with `CLAUDE.md` in every chat |
 | `rules/ui.md` | UI rules, loaded only when Claude opens a UI file |
-| `hooks/ask_before_delete.py` | Makes Claude Code ask you before it runs a delete command or delete tool (rule 67). The top of the file lists what it can't see |
-| `hooks/handbook_check.py` | Shows which Handbook a chat loaded and gives an open chat the rules that changed after a merge |
-| `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub. It also lists open PRs |
+| `hooks/ask_before_delete.py` | Makes Claude Code ask you before it runs a delete command, a delete tool or a command it can't read (rule 67). The top of the file lists what it can't see |
+| `hooks/handbook_check.py` | Shows which Handbook a chat loaded, says when it is a draft and gives an open chat the rules that changed after a merge. After compacting it tells Claude what to check again |
+| `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub, the chat's own name and the open PRs. Anyone can write the title of a PR from outside your repo, so that one shows only its number |
 | `hooks/notify.py` | Shared helpers and the Windows pop-ups |
+| `skills/night-mode/` | Night mode: the bar above the message box and `/night` (see Night Mode). It runs inside Claude Code, reads no files, starts no programs, uses no network and sends nothing but the night text. `test_night_mode.py` checks it |
 | `settings.json` | The hook and memory settings `install.py` merges into yours, and the deny rules that stop Claude's file tools opening `.env` and `*-auth.json` files (rule 23). A script can still read those files, so keep real keys out of them where you can |
-| `install.py` | Copies the files into `~/.claude`, merges the settings and adds the import |
+| `install.py` | Copies the files into `~/.claude`, merges the settings and adds the import. `--uninstall` undoes it |
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
 | `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
 | `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
+| `guides/rare-rules.md` | The full text of rules that matter only at one moment, so other chats load less: creating a repo, picking or training a model, old memory notes and blocked pop-ups (rules 70, 28a, 28b, 55 and 71) |
 | `guides/audits.md` | When an audit is due, the 17 checks every project goes through, how to run an audit and what happens after (rule 75) |
 | `guides/collaborations.md` | How Claude works on a project with outside teammates, such as a hackathon or group project. Read only by projects that opt in (rule 73) |
 | `guides/collaborations/` | The README, ROADMAP, `AGENTS.md` and `CLAUDE.md` templates for that project's first commit |
@@ -49,9 +51,10 @@ winget install oschwartz10612.Poppler
 ```
 
 Then open a new terminal so it finds the new tools.
+The hooks need Python 3.11 or newer as the command `python`. `install.py` stops when it is missing or older.
 LibreOffice and Poppler are for the document check in `guides/documents.md` on a laptop without Microsoft Office. Where Office is installed, the check uses Word, PowerPoint or Excel instead.
 Skip them if you don't make documents.
-Install the Claude desktop app from https://claude.com/download and sign in.
+Install the Claude desktop app from https://claude.com/download and sign in. You need Claude Code 2.1.295 or later (see Tested On).
 Install Docker Desktop (`winget install Docker.DockerDesktop`) only when a project needs a local database (rules 21 and 27).
 
 ### 2. Set Up VS Code
@@ -87,6 +90,7 @@ git config --global user.email "<id>+<username>@users.noreply.github.com"
 GitHub shows your noreply address under Settings > Emails.
 
 ### 4. Install the Handbook
+Does your team have its own copy already? Then do Another Laptop or Teammate below in place of this step.
 Make your own private copy first, since it will hold your team's real names and emails.
 A fork won't do: GitHub keeps a fork of a public repo public.
 Create an empty private repo, then clone ours and push it there, so your copy keeps our history and can take our updates (see Get Updates):
@@ -116,16 +120,25 @@ git push -u origin main
 ```
 
 ```powershell
+gh repo set-default <you>/handbook
+```
+
+```powershell
 python install.py
 ```
 
+The line with `set-default` makes `gh` work on your copy. Without it `gh pr create` aims at our public repo.
 Run `python install.py` again after every `git pull`, then start a new chat.
-It never overwrites your own settings or your personal `~/.claude/CLAUDE.md`.
+Nothing of yours is lost:
+- **Your files:** any with the same name as one of ours, such as `~/.claude/team.md`, move to a dated `~/.claude/before-handbook-<date>` folder, also when an update brings a new name. An uninstall puts them back.
+- **Your settings:** they stay. The one change is that Claude's automatic memory is turned off, since notes go in each project's files (rule 42). An uninstall gives your own setting back.
+- **Your personal `~/.claude/CLAUDE.md`:** it is never changed. If you already have one, `install.py` prints a line for you to add at its top. No chat loads the Handbook until you do.
+
 It doesn't add plugins, connectors or auto mode. The first run lists those steps (6 to 9), and `python install.py --next-steps` lists them again.
-Your personal `~/.claude/CLAUDE.md` starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
+Your personal `~/.claude/CLAUDE.md` then starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
 Ordinary Claude chats don't read it.
 Keep the clone where it is: if it moves, the import breaks and the hook warns you.
-`install.py` does copy over `~/.claude/team.md` and `~/.claude/guides/` each time, so edit those in your fork, not in `~/.claude`.
+Each later run writes over `~/.claude/team.md`, `~/.claude/rules/` and `~/.claude/guides/`, so edit those in your copy of this repo and not in `~/.claude`.
 It also turns on git's `fetch.prune` for all your repos, so outdated `origin/...` entries clear at every fetch (rule 70).
 
 ### 5. Check the Pop-Up
@@ -133,8 +146,9 @@ On Windows, the first run sends a test pop-up.
 If you don't see it, turn off Do not disturb, allow notifications from Windows PowerShell (rule 71) and run `python install.py --test-popup`.
 
 ### 6. Fill In Your Personal File
-`install.py` created `~/.claude/CLAUDE.md` with a placeholder `Me:` line.
-Replace it with these lines, so emails and covers sign as you and Claude finds the document check tools:
+Open `~/.claude/CLAUDE.md`.
+If `install.py` made it, replace its placeholder `Me:` line with these two. If the file was yours already, add them.
+Emails and covers then sign as you and Claude finds the document check tools:
 
 ```markdown
 - **Me:** <your name>, <your role> in `~/.claude/team.md`
@@ -144,17 +158,16 @@ Replace it with these lines, so emails and covers sign as you and Claude finds t
 Your own preferences, such as how you like explanations, go in this file too.
 
 ### 7. Add the Plugins
-Install the Superpowers, UI/UX Pro Max and Ponytail plugins (rule 31a).
-Superpowers is in Claude's plugin directory. All three can also be added in Claude Code from their GitHub repos, then installed from the `/plugin` menu:
+Install the Superpowers and UI/UX Pro Max plugins (rule 31a).
+Superpowers is in Claude's plugin directory. Both can also be added in Claude Code from their GitHub repos, then installed from the `/plugin` menu:
 
 ```text
 /plugin marketplace add obra/superpowers
 /plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
-/plugin marketplace add DietrichGebert/ponytail
 ```
 
 Every chat expects them and says so in its first reply if one is missing.
-If you don't want them, change rule 31a in your fork.
+If you don't want them, change rule 31a in your copy.
 
 ### 8. Connect Google Drive
 Skip this if your team doesn't use Drive.
@@ -177,17 +190,36 @@ Run it again whenever rule 27 says to.
 Start a new chat to load everything.
 Its first reply says which Handbook it loaded.
 
-### When You Create a Repo
-Turn on the automatic branch cleanup (rule 70) and Dependabot (rule 68) once per repo:
+### Another Laptop or Teammate
+Your team makes its own copy only once. On every other laptop do steps 1 to 3, then the lines below, then steps 5 to 10.
+A teammate needs access first: add them in your private repo under Settings > Collaborators. They accept the invite from the email.
 
 ```powershell
-gh repo edit <owner>/<repo> --delete-branch-on-merge
-gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts
-gh api -X PUT repos/<owner>/<repo>/automated-security-fixes
+git clone https://github.com/<you>/handbook
 ```
 
+```powershell
+cd handbook
+```
+
+```powershell
+git remote add upstream https://github.com/entrovlabs/handbook
+```
+
+```powershell
+gh repo set-default <you>/handbook
+```
+
+```powershell
+python install.py
+```
+
+### When You Create a Repo
+Ask Claude to make it or run the lines under Creating a Repo in `guides/rare-rules.md` yourself.
+They turn on the automatic branch cleanup (rule 70), leave the normal merge commit as the only way to merge (rule 12) and turn on Dependabot (rule 68).
+
 ## Make It Yours
-Work through this list in your fork, then run `python install.py`:
+Work through this list in your copy:
 1. **`team-settings.md`:** set your time zone, chat date format, Handbook owner, GitHub account and port numbers. It works as it is, so change only what doesn't fit.
 2. **`team.md`:** replace the example row with your team.
 3. **Your personal file:** set the `- **Me:** <your name>, <your role>` line in `~/.claude/CLAUDE.md`, so documents and emails sign as you.
@@ -195,6 +227,23 @@ Work through this list in your fork, then run `python install.py`:
 5. **`CLAUDE.md`:** read every rule. Change what doesn't fit your team.
 6. **`TODO.md`:** replace the example reminder or keep the table empty.
 7. Run every `test_*.py` and fix what they report.
+8. Save it to your private copy, so your other laptops and teammates get it. Then install it:
+
+```powershell
+git add -A
+```
+
+```powershell
+git commit -m "Make the Handbook ours"
+```
+
+```powershell
+git push
+```
+
+```powershell
+python install.py
+```
 
 ## Start a Project
 The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
@@ -207,6 +256,30 @@ The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk regist
 Add `docs/project/security.md` once the project has sign-in (rule 24) and `docs/project/licences.md` once it uses outside data or services (rule 62).
 A small experiment may need only the `CLAUDE.md`. Add the rest when the project grows into them.
 Then start a chat in the project's folder with "read the roadmap, continue" (rule 2).
+
+## Night Mode
+A question that nobody answers stops a chat until the morning.
+So while night mode is on, every permission question and question card gets a no and goes on a list.
+The chat carries on with its other work.
+The bar above the message box shows it in the desktop app, the terminal and VS Code.
+
+1. Press **Set Up**, type the time you are back or press **No End** and switch on what the chat may do alone.
+2. Press **Show Text** to read the night text. It is your yes for what it names until the end (rule 13).
+3. Press **Start**. That sends the text for you. While Claude is answering it waits for the end of that answer. In a new chat it goes out with your first message, so Claude knows the task.
+
+`/night 13:00`, `/night on` for no end and `/night off` do the same as **Start** and **Stop**.
+A night started this way takes the switches you used last.
+
+- **What it can't approve:** merges, deletes and [ACTUAL] data have no switch. No question gets a yes.
+- **Only your own press sends the text:** where Claude Code doesn't take it, the text goes into the message box or stands in the bar with **Copy**. Then nothing is approved before you send it yourself.
+- **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete.
+- **Auto mode only:** it starts when Auto is chosen below the message box. It changes no settings. What auto mode decides by itself goes on as by day.
+- **In the morning:** the amber **Skipped** opens the list of what got a no. **×** removes a line, **Clear All** removes them all and **Undo** brings them back until your next message.
+- **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. Night mode lasts through a restart. `/clear` ends it.
+- **The figures:** what this chat and its last turn would cost at Anthropic's list price. That is an estimate and not a bill. The 5-hour limit of your plan stands beside it and turns amber at 80%, since that limit can still stop a chat at night.
+- **On your phone:** the bar doesn't show there. `/night` is untested there, so start it on the laptop.
+- **What it needs:** Claude Code 2.1.346 or later, the oldest one it was tested on. With a Team or Enterprise account some questions can still wait, since Claude Code leaves out part of a person's own add-ons there.
+- **To do without it:** run `claude plugin disable night-mode@skills-dir` in a terminal.
 
 ## Get Updates
 Step 4 named this repo `upstream` and your own copy `origin`.
@@ -224,16 +297,22 @@ git push
 python install.py
 ```
 
+Your other laptops then need only `git pull` and `python install.py`, since the changes are in your copy by then.
+Each version has a number and notes at https://github.com/entrovlabs/handbook/releases.
+A change that needs more from you than the lines above comes first in its notes.
+A version we take back leaves your laptop the same way. The files and hooks it brought go with it. So do its settings when git still knows that version.
+To hear of new versions by email, choose Watch > Custom > Releases on our repo.
+
 Your edits stay and ours are added. Where you changed a line that we changed too, git stops and marks both versions in the file. Keep the one you want, then commit.
 This happens most in `CLAUDE.md` rules you edited. It is rare in `team-settings.md`, `team.md` and the guides, since we seldom change them.
 
 Rule numbers are IDs that your projects cite, so never renumber one.
 Retire a rule by leaving its number with one line, such as `26. Retired.` Then `test_rules.py` keeps the numbers consistent.
-Add a rule with the next free number in its topic.
+Number your own rules from 500 up, UI rules too, each in the topic it belongs to. Then our next number never takes one of yours.
 
-Nothing pulls our changes by itself.
-At each chat's first message the hook asks GitHub through `gh` whether `upstream` has changed.
-If it has, the hook tells you to pull.
+Nothing pulls changes by itself.
+At each chat's first message the hook asks GitHub through `gh` whether our repo (`upstream`) or your own copy (`origin`) has changed.
+If one has, the hook says which to pull. That way a rule a teammate merged reaches every laptop.
 If `gh` is missing or signed out, it says so instead of staying quiet.
 It stays quiet while the Handbook folder is on another branch or has uncommitted edits, so it never interrupts your own rule changes.
 
@@ -253,6 +332,14 @@ To rejoin later, add the link back and pull as above:
 git remote add upstream https://github.com/entrovlabs/handbook
 ```
 
+## If Claude Can't Run Any Command
+When the delete check itself is broken, Claude Code stops every command instead of skipping the check.
+Run `python install.py` yourself in a terminal. It tries the hooks before it copies them and says what is wrong.
+To switch every hook off until that is fixed, put `"disableAllHooks": true` in `~/.claude/settings.json`.
+That switches night mode off too.
+Take that line out again afterwards, since nothing asks before a delete until then.
+`install.py` says so at each run while the line is there.
+
 ## Stop Using the Handbook
 To undo the install on a laptop:
 
@@ -266,25 +353,28 @@ Your own permission rules stay.
 Any setting you had there before the Handbook comes back.
 It takes the import line out of `~/.claude/CLAUDE.md` and keeps your own lines.
 It moves the files it copied into a dated `~/.claude/handbook-removed-<date>` folder, so nothing is deleted.
+It puts your own files from before the Handbook back in their place.
 It leaves git's `fetch.prune` setting and the Handbook folder alone.
+What night mode keeps for all chats, such as its last time and switches, stays in `~/.claude/plugins/store/`, a folder of Claude Code's own.
 It prints the command that undoes `fetch.prune`.
 Delete the Handbook folder yourself if you want it gone, then start a new chat.
 
 ## What It Costs
 The Handbook adds a small, fixed amount to each chat.
-These numbers were measured on 2026-12-27.
-The token counts are estimates at about 4 characters per token, not counts from the official tokenizer.
+These numbers were measured on 2026-12-27 with Claude Opus 5.6, by sending the same short message with and without each file.
+Models before Claude 4.7 need fewer tokens for the same text.
 
 | What Loads | When | Size |
 |---|---|---|
-| `CLAUDE.md` and `team-settings.md` | Every chat | About 8,100 tokens (32,221 characters) |
-| `rules/ui.md` | Only once a UI file is opened | About 1,600 tokens (6,450 characters) |
-| Hook lines | Each message | One or two lines |
+| `CLAUDE.md` and `team-settings.md` | Every chat | About 11,300 tokens (32,611 characters) |
+| `rules/ui.md` | Only once a UI file is opened | About 2,300 tokens (6,450 characters) |
+| Hook lines | Each message | Two or three lines |
 
-- **Against a whole chat:** in six of our chats, Claude Code's first request was about 92,000 tokens, the first message included. The Handbook is about 9% of that.
-- **As the chat grows:** each message rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those six chats, each 81 to 96 requests long, it was about 1 to 2% of the cost.
-- **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.06 when a chat first writes it to the cache. After that it costs about $0.0016 per message, so a 50-message chat pays about $0.14 for it. A pause longer than the cache lasts makes the next message write it again.
+- **Against a whole chat:** in twelve of our chats, Claude Code's first request was about 90,000 tokens, the first message included. The Handbook is about 12% of that.
+- **As the chat grows:** each step Claude takes rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those twelve chats, each 78 to 96 steps long, it was about 1 to 2% of the cost.
+- **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.09 when a chat first writes it to the cache. After that it costs about $0.0022 per step, so a chat of 50 steps pays about $0.20 for it. A pause longer than the cache lasts makes the next step write it again.
 - **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
+- **Night mode:** nothing by day. The night text has about 930 characters and each no about 300.
 
 To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.
 
@@ -300,13 +390,18 @@ Type these in any chat:
 We stay at 400K and start a new chat every 3-4 tasks instead of raising it (rule 1).
 
 ## Tested On
-Windows 11 with the Claude Code desktop app and Python 3.
-The pop-ups are Windows only. Other systems are untested. Reports are welcome.
+Windows 11 with the Claude Code desktop app and Python 3.13. The hooks are also tested on Python 3.11, the oldest one they run on.
+Use Claude Code 2.1.295 or later. From that version on, a delete check that can't run stops the command instead of letting it through (`onFailure` in `settings.json`).
+The pop-ups are Windows only. Other systems are untested.
 Some rules use tools only the desktop app's Code tab has: rules 3, 5 and 60 and the "Other projects" line start and detach chats with `start_session` and `detach_session`. In the CLI or an IDE extension, do those steps by hand.
 Rules 17 and 48 need Claude artifacts and a cloud drive. Skip them if you don't make design artifacts.
+
+## Report a Problem
+Open an issue at https://github.com/entrovlabs/handbook/issues. The Handbook's owner at EntrovLabs reads and answers them.
+Found a security hole? Report it privately at https://github.com/entrovlabs/handbook/security/advisories/new, so it can be fixed before everyone reads about it.
 
 ## Licence
 MIT. See `LICENSE`.
 Not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic, PBC.
 
-Made by EntrovLabs. Newsletter and more at https://entrovlabs.com.
+Made by EntrovLabs.

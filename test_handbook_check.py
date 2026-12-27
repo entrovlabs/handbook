@@ -2,10 +2,14 @@
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
+
+from install import COPIED
 
 sys.path.insert(0, str(Path(__file__).parent / "hooks"))  # as when Claude Code runs a hook
 
@@ -13,19 +17,23 @@ spec = importlib.util.spec_from_file_location("handbook_check", Path(__file__).p
 hc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hc)
 
-def run_main(home, state):
+# every place install.py copies from is watched, so a pull that changes only one of them says so too
+assert {name.split("/")[0] for name in COPIED} <= set(hc.INSTALLED), hc.INSTALLED
+
+def run_main(home, state, **given):
     """The hook's output and pop-ups, run as Claude Code would."""
+    given = {"session_id": "m", "hook_event_name": "UserPromptSubmit", **given}
     hc.HOME, hc.STATE = home, state
     shown, real = [], hc.notify.popup
     hc.notify.popup = lambda *args: shown.append(args)
-    sys.stdin = io.TextIOWrapper(io.BytesIO(b'{"session_id": "m", "hook_event_name": "UserPromptSubmit"}'))
+    sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps(given).encode()))
     sys.stdout = captured = io.TextIOWrapper(io.BytesIO())
     try:
         hc.main()
         captured.flush()
         return captured.buffer.getvalue().decode(), shown
     finally:
-        sys.stdout, sys.stdin, hc.notify.popup = sys.__stdout__, sys.__stdin__, real
+        sys.stdout, sys.stdin, hc.notify.popup, hc.notify.LATEST = sys.__stdout__, sys.__stdin__, real, float("inf")
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -34,6 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for d in (home, book, project):
         d.mkdir()
     (book / "CLAUDE.md").write_text("rules v1", "utf-8")
+    (book / "hooks").mkdir(), (book / "hooks" / "handbook_check.py").touch()
     (home / "CLAUDE.md").write_text("@" + (book / "CLAUDE.md").as_posix().replace(" ", "\\ ") + "\n\n# Personal\n", "utf-8")
 
     def check(event="UserPromptSubmit", session="s1", root=project):
@@ -45,9 +54,19 @@ with tempfile.TemporaryDirectory() as tmp:
     personal = (home / "CLAUDE.md").read_text("utf-8")
     (home / "CLAUDE.md").write_text("@~/notes.md\n" + personal, "utf-8")
     assert hc.handbook_path(home) == book / "CLAUDE.md"
+    # their own CLAUDE.md imported as well: never taken for the Handbook, not when it is the only one either. A Handbook that moved away is still named
+    (project / "CLAUDE.md").touch(), (home / "notes").mkdir(), (home / "notes" / "CLAUDE.md").touch()
+    theirs = "@notes/CLAUDE.md\n@" + (project / "CLAUDE.md").as_posix() + "\n"
+    for text, wanted in ((theirs + personal, book / "CLAUDE.md"), (theirs, None), (theirs + "@C:/Gone/CLAUDE.md\n", Path("C:/Gone/CLAUDE.md"))):
+        (home / "CLAUDE.md").write_text(text, "utf-8")
+        assert hc.handbook_path(home) == wanted, text
+    (project / "CLAUDE.md").unlink()
+    # saved by Windows PowerShell 5.1, which puts an invisible byte-order mark before the first line
+    (home / "CLAUDE.md").write_text(personal, "utf-8-sig")
+    assert hc.handbook_path(home) == book / "CLAUDE.md"
     (home / "CLAUDE.md").write_text(personal, "utf-8")
 
-    # first message of a chat: shown once, then quiet; the pop-up has no solution line
+    # first message of a chat: shown once, then quiet; with no numbered rules the pop-up has no solution line
     notice, issue, solution = check()
     assert notice.startswith("Handbook: ") and "loaded at chat start" in notice, notice
     assert "project" not in notice, notice
@@ -85,8 +104,41 @@ with tempfile.TemporaryDirectory() as tmp:
         assert check() is None
     hc.parts = lambda book: ("abc", "main", False)  # merged
     assert "(now abc on main). New: rule 5. This chat now has every rule up to 5," in check()[0]
+    # git can't say, such as on a busy laptop: that is no approval. The chat keeps its rules, and the next message asks git again
+    (book / ".git").mkdir()
+    hc.parts = lambda book: None
+    write(approved + "5. **Draft:** e.\n6. **Draft:** f.\n")
+    notice, issue, _ = check()
+    assert "git can't say" in notice and "**Draft:** f." not in notice and issue is None, notice
+    # that isn't the chat's first message, so what belongs there stays out: with a slow git, the check would take too long for Claude Code
+    real_setup, hc.setup_note = hc.setup_note, lambda home: ("Handbook behind GitHub.", "Handbook Behind GitHub", "Pull It")
+    out, shown = run_main(home, state, session_id="s1", cwd=str(project))
+    assert "git can't say" in out and "behind GitHub" not in out and shown == [], (out, shown)
+    # nor at the first message when git needed long for that alone. Claude Code stops a check after 10 seconds and shows nothing of it. The chat says so
+    real_note, hc.handbook_note = hc.handbook_note, lambda *args: time.sleep(2.1) or real_note(*args)
+    out, shown = run_main(home, state, session_id="slow", cwd=str(project))
+    assert "loaded at chat start | git is slow" in out and "behind GitHub" not in out and shown[0][1] == "Handbook Loaded", (out, shown)
+    hc.handbook_note, hc.setup_note = real_note, real_setup
+
+    def stopped(book):
+        raise KeyboardInterrupt
+    hc.parts = stopped
+    try:
+        check(session="stopped")
+    except KeyboardInterrupt:
+        pass
+    hc.parts = lambda book: None
+    assert "loaded at chat start" in check(session="stopped")[0]  # nobody saw it, so the next message says it
+    assert check(session="unsure")[0].startswith("Handbook warning: git can't say whether these rules are merged. Handbook: ")
+    (book / ".git").rmdir(), (tmp / ".git").mkdir()  # the same when the Handbook is a folder in a bigger repo
+    assert "git can't say" in check()[0]
+    hc.parts = lambda book: ("abc", "main", False)
+    assert "New: rule 6." in check()[0]
+    write(approved + "5. **Draft:** e.\n"), check(), (tmp / ".git").rmdir()
     # a new chat is told how far its rules go too
-    assert check(session="new")[0].startswith("Handbook: abc on main, every rule up to 5, loaded at chat start")
+    notice, issue, solution = check(session="new")
+    assert notice.startswith("Handbook: abc on main, every rule up to 5, loaded at chat start"), notice
+    assert (issue, solution) == ("Handbook Loaded (abc, main)", "This Chat Has Every Rule up to 5"), (issue, solution)
     hc.parts = real_parts
     # the team settings load with the Handbook, so a changed value is handed over too, on its own
     (book / "team-settings.md").write_text("| Time zone | A | 6 |\n| Port numbers | B | 21 |\n", "utf-8")
@@ -177,7 +229,7 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     home, folder = Path(tmp, "home"), Path(tmp, "book")
     home.mkdir(), (folder / "hooks").mkdir(parents=True)
-    (folder / "CLAUDE.md").write_text("rules", "utf-8"), (folder / "hooks" / "a.py").write_text("1", "utf-8")
+    (folder / "CLAUDE.md").write_text("rules", "utf-8"), (folder / "hooks" / "a.py").write_text("1", "utf-8"), (folder / "hooks" / "handbook_check.py").touch()
     (home / "CLAUDE.md").write_text("@" + (folder / "CLAUDE.md").as_posix().replace(" ", "\\ ") + "\n", "utf-8")
 
     def git(*args):
@@ -189,11 +241,11 @@ with tempfile.TemporaryDirectory() as tmp:
 
     git("init", "-q", "-b", "main")
     installed = commit()
-    real_behind, answer = hc.notify.behind, None
-    hc.notify.behind = lambda *args: answer
+    real_behind, real_gh, answer = hc.notify.behind, hc.gh_problem, None
+    hc.notify.behind, hc.gh_problem = lambda *args: answer, lambda: None  # not this laptop's own gh, which can be missing or signed out
     assert hc.setup_note(home) is None  # GitHub can't be reached, and no record of an install: nothing to say
-    (home / "handbook-installed.txt").write_text(installed, "utf-8")
-    (folder / "CLAUDE.md").write_text("rules 2", "utf-8"), (folder / "TODO.md").write_text("later", "utf-8")
+    (home / "handbook-installed.txt").write_text(f"{installed}\nhooks/a.py", "utf-8")  # the commit, then the files
+    (folder / "CLAUDE.md").write_text("2. **Two:** b.\n", "utf-8"), (folder / "TODO.md").write_text("later", "utf-8")
     commit()
     assert hc.setup_note(home) is None  # CLAUDE.md is read from the folder itself, so it needs no install
     (folder / "hooks" / "a.py").write_text("2", "utf-8")
@@ -210,15 +262,53 @@ with tempfile.TemporaryDirectory() as tmp:
     said = json.loads(out)["systemMessage"]
     assert "loaded at chat start" in said and "Handbook behind GitHub: pull it" in said, said
     assert len(shown) == 1 and shown[0][1:] == ("Handbook Behind GitHub", "Pull It, Then Run install.py"), shown
+    # known by its words, so its pop-up can get a solution line without losing this
+    real_note, hc.handbook_note = hc.handbook_note, lambda *args: ("Handbook: loaded at chat start", "Handbook Loaded", "Every Rule up to 5")
+    assert "Handbook behind GitHub" in run_main(home, Path(tmp, "state"))[0]
+    hc.handbook_note = real_note
     assert run_main(home, Path(tmp, "state")) == ("", [])
     # someone is working on the Handbook here: quiet
     git("switch", "-qc", "feat/x")
     assert hc.setup_note(home) is None
-    git("switch", "-q", "main"), (folder / "CLAUDE.md").write_text("draft", "utf-8")
+
+    # a chat that starts on rules that aren't merged is told, whether they are only edited or already committed on a branch
+    def start(session):
+        return hc.handbook_note(home, home, session, Path(tmp, "drafts"), "UserPromptSubmit")
+    os.utime(folder / "CLAUDE.md", (1, 1))  # saved again with nothing changed. A plain git diff would write that into its index
+    before = (folder / ".git" / "index").read_bytes()
+    notice, issue, _ = start("d1")
+    assert notice.startswith("Handbook: ") and issue.startswith("Handbook Loaded"), notice  # a branch, but its rules are still main's
+    assert (folder / ".git" / "index").read_bytes() == before
+    (folder / "CLAUDE.md").write_text("draft on a branch", "utf-8")
+    for session in ("d2", "d3"):
+        notice, issue, _ = start(session)
+        assert notice.startswith("Handbook warning: this chat loaded draft rules that are not merged") and "feat/x" in notice, notice
+        assert issue.startswith("Draft Handbook Loaded ("), issue
+        git("commit", "-qam", "x", "--allow-empty")
+    # any one git call that fails, such as by its time limit, never makes a draft look approved
+    real_run = hc.notify.run
+
+    def start_without(failing, session, slow=False):
+        hc.notify.run = lambda folder, *command, **kw: (kw.get("late") if slow else None) if failing in command else real_run(folder, *command, **kw)
+        notice, _, _ = start(session)
+        hc.notify.run = real_run
+        return notice
+    for failing in ("log", "status", "branch", "diff"):
+        assert all(start_without(failing, f"no {failing} {slow}", slow).startswith("Handbook warning: ") for slow in (False, True)), failing
+    git("switch", "-q", "main")
+    assert start("d4")[0].startswith("Handbook: ")
+    for failing in ("log", "status", "branch"):
+        assert start_without(failing, f"main, no {failing}").startswith("Handbook warning: git can't say"), failing
+    git("switch", "-qc", "feat/same")  # these rules are main's, so when git is too slow to say so they aren't called a draft
+    assert start_without("diff", "same", slow=True).startswith("Handbook warning: git can't say")
+    git("switch", "-q", "main")
+    (folder / "CLAUDE.md").write_text("draft", "utf-8")
+    assert start("d5")[0].startswith("Handbook warning: this chat loaded draft rules")
+    assert start_without("status", "d6").startswith("Handbook warning: ")
     assert hc.setup_note(home) is None
     # GitHub can't say because gh is missing or signed out: say how to fix it, since otherwise updates go unnoticed
     git("checkout", "-q", "--", "CLAUDE.md"), (home / "handbook-installed.txt").write_text(git("rev-parse", "HEAD"), "utf-8")
-    answer, real_gh = None, hc.gh_problem
+    answer = None
     for problem in ("gh is not installed", "gh is not signed in"):
         hc.gh_problem = lambda: problem
         notice, issue, solution = hc.setup_note(home)
@@ -229,6 +319,24 @@ with tempfile.TemporaryDirectory() as tmp:
     answer = False  # GitHub answered: gh is never asked about
     hc.gh_problem = lambda: "gh is not installed"
     assert hc.setup_note(home) is None
+    # a team's own copy of the public edition has two repos to hear from: theirs (origin) and ours (upstream)
+    git("remote", "add", "origin", "https://github.com/team/handbook.git")
+    asked = []
+    hc.notify.behind = lambda folder, branch, remote: asked.append(remote) or remote in late
+    late = ()
+    assert hc.setup_note(home) is None and asked == ["origin"]  # no upstream: one repo, asked once
+    git("remote", "add", "upstream", "https://github.com/entrovlabs/handbook")
+    assert hc.setup_note(home) is None and asked == ["origin", "origin", "upstream"], asked
+    late = ("upstream",)
+    assert hc.setup_note(home)[0].startswith("Handbook behind GitHub: pull it from upstream (git pull --no-rebase upstream main), then run install.py.")
+    # theirs comes first: a teammate may have taken our update already, and pulling it from us again would repeat the same conflicts
+    for late in (("origin",), ("origin", "upstream")):
+        notice, issue, solution = hc.setup_note(home)
+        assert notice.startswith("Handbook behind your team's own copy on GitHub: pull it (git pull), then run install.py."), notice
+        assert (issue, solution) == ("Handbook Behind Your Team's Copy", "Pull It, Then Run install.py")
+    git("remote", "set-url", "origin", "https://example.com/team/book")  # their copy isn't on GitHub: only ours can be asked about
+    asked.clear()
+    assert "from upstream" in hc.setup_note(home)[0] and asked == ["upstream"], asked
     hc.gh_problem, hc.notify.behind = real_gh, real_behind
 
 # gh_problem: missing, signed out, or fine. It only reads the local token, so being offline is never "signed out".
@@ -239,6 +347,8 @@ hc.shutil.which = lambda name: "gh"
 assert hc.gh_problem() is None
 hc.notify.run = lambda *args, **kw: None
 assert hc.gh_problem() == "gh is not signed in"
+hc.notify.run = lambda *args, **kw: kw.get("late")  # no answer in time says nothing about being signed in
+assert hc.gh_problem() is None
 hc.shutil.which, hc.notify.run = real_which, real_run
 
 # the check failing still gives a short pop-up
@@ -250,8 +360,8 @@ assert "disk full" in notice and "Fix: " in notice and (issue, solution) == ("Ha
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     home, book, state = tmp / "home", tmp / "book", tmp / "state"
-    home.mkdir(), book.mkdir(), state.mkdir()
-    (book / "CLAUDE.md").write_text("rules", "utf-8")
+    home.mkdir(), (book / "hooks").mkdir(parents=True), state.mkdir()
+    (book / "CLAUDE.md").write_text("rules", "utf-8"), (book / "hooks" / "handbook_check.py").touch()
     (home / "CLAUDE.md").write_bytes(("@" + (book / "CLAUDE.md").as_posix() + "\nPrefer caf\xe9\n").encode("cp1252"))
     out, shown = run_main(home, state)
     assert "the check itself failed" in out and shown[0][1] == "Handbook Check Failed", (out, shown)
@@ -273,6 +383,13 @@ with tempfile.TemporaryDirectory() as tmp:
     out = json.loads(out)
     assert "9. **New:** n." in out["hookSpecificOutput"]["additionalContext"] and "**New:**" not in out["systemMessage"], out
     assert "rule 9" in out["systemMessage"] and shown[0][1:] == ("Handbook Updated (New: Rule 9.)", "This Chat Now Has Every Rule up to 9"), (out, shown)
+
+    # compacting replaces the chat with a summary, often mid-task: right after it the chat is told what to look at again (rule 7).
+    # the other ways to start say nothing, since the first message does
+    for source, told in (("compact", True), ("startup", False), ("resume", False)):
+        out, shown = run_main(home, state, hook_event_name="SessionStart", source=source)
+        assert ("just compacted" in out and "rule 7" in out) == told and not shown, (source, out, shown)
+    run_main(home, state)
 
     # both files changed: one message in the chat, a pop-up for each, and never over the 10,000 characters a hook may say
     (home / "rules").mkdir()

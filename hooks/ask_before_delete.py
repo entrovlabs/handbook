@@ -6,33 +6,58 @@ message or a grep pattern that mentions rm does not. Deletes pass without asking
 chat's scratchpad, or a named item in the temp folder. Anything it can't work out (a variable, a relative path, a pipe) asks.
 
 What it can't see, so rule 67 still has to be followed there:
-- a delete inside a script file or program, such as `python cleanup.py`, `npm run clean` or a git hook
+- a delete inside a script file or program, such as `python cleanup.py`, `npm run clean` or a git hook, or written in code in a rare way
 - a delete on a website or in an app, through the browser or computer-use tools
 - a file overwritten or emptied, by Write, Edit, `>`, a move or a copy over it
 - connector calls that delete as part of something else, such as an artifact publish with `remove`, or a Docs batch
-- a command hidden on purpose, such as an alias or an encoded command, or a program this file doesn't know
-- a chat where hooks are turned off, or where Python can't start: Claude Code then carries on without asking"""
+- a commit replaced by `git commit --amend`, `git rebase` or `git reset --keep`: git keeps the old one for a while (`git reflog`)
+- work given up with `git merge --abort` or `git rebase --abort`, or by `git checkout <name>` where the name looks like a branch, such as `src`
+- a command hidden on purpose, such as an alias or an encoded command, or a program this file doesn't know or that PowerShell looks up first, such
+  as `& (Get-Command docker) volume rm x`. One in a variable is tried as each of the programs in UNKNOWN
+- a command that git runs for you, such as with `git submodule foreach` or `git rebase --exec`, or a `$( )` in the text of an unquoted heredoc
+- text for another shell that can't be split into words, such as with a single apostrophe in it, unless it holds a word like git or delete
+- a few rare spellings: `if errorlevel 1 del x` in cmd, `npm x rimraf x` and a delete inside PowerShell's `@{ }`
+- a chat where hooks are turned off
+
+When this check can't run, such as with no Python, `onFailure` in settings.json stops the command. Claude Code before 2.1.295 doesn't
+know that setting and carries on without asking."""
 import functools
 import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 import notify
 
+SECONDS = 4  # what isn't read by then asks. Claude Code waits 10 for an answer and then stops the command without a question
 DELETE = {"rm", "rmdir", "unlink", "del", "erase", "rd", "ri", "remove-item", "clear-recyclebin", "shred", "rimraf", "dropdb"}
 WINDOWS = {"del", "erase", "rd", "rmdir"}  # these take /s and /q, which are not paths
 POWERSHELL = {"powershell", "pwsh", "iex", "invoke-expression", "start-process", "saps"}
-SHELLS = {"bash", "sh", "zsh", "cmd", "wsl", "eval", "trap", "ssh", "docker", "podman"} | POWERSHELL  # what they are given can be a command too
-RUNS_TEXT = {"python", "python3", "py", "node", "deno", "bun", "perl", "ruby", "php", "psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "duckdb", "docker", "podman"}
-# words that come before the real command
-PREFIX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "sudo", "env", "nohup", "command", "builtin", "exec", "xargs", "timeout", "nice", "npx"}
-CODE = re.compile(r"\bos\.(?:remove|unlink|rmdir|removedirs)\b|\brmtree\b|\.(?:unlink|rmdir)\(|\b(?:unlink|rm|rmdir)Sync\b|\bfs\.(?:promises\.)?(?:rm|rmdir|unlink)\b"
-                  r"|\bDelete(?:File|Directory)\b|\brm\s+-\w|\bRemove-Item\b", re.I)
-SQL = re.compile(r"\bdrop\s+(?:table|database|schema|(?:materialized\s+)?view|index|sequence|type|function|owned|role|user|column|extension|trigger|constraint)\b"
-                 r"|\btruncate\s+\w|\bdelete\s+from\b", re.I)
+SHELLS = {"bash", "sh", "zsh", "cmd", "wsl", "eval", "trap", "ssh", "su", "parallel"} | POWERSHELL  # what they are given can be a command too
+RUNS_TEXT = {"python", "py", "node", "deno", "bun", "perl", "ruby", "php", "psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "duckdb"}
+WEB = {"curl", "wget", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"}
+# words that come before the real command. & is PowerShell's way to call a program, and $ stands for one in a variable, such as $D volume rm x
+PREFIX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "not", "exist", "defined", "function", "&", "$", "time", "sudo", "doas", "env", "nohup", "command", "builtin",
+          "exec", "xargs", "parallel", "timeout", "nice", "setsid", "stdbuf", "busybox", "npx", "bunx", "uvx", "yarn", "pnpm", "bun", "x"}
+DOCKER = {"docker", "podman", "docker-compose"}
+# programs that start another command after one of these words, such as `uv run python -c ...` or `docker exec db psql`
+RUNNERS = DOCKER | {"uv", "poetry", "pipenv", "pdm", "hatch", "conda", "npm", "pnpm", "yarn", "bun", "$"}
+RUN = {"run", "exec", "dlx"}
+NAMED = DOCKER | {"exist", "defined", "function", "$"}  # these name something else first, such as a container or a file
+UNKNOWN = ("docker", "git", "gh", "curl", "python")  # what a program in a variable is tried as
+CODE = re.compile(r"\bos\.(?:remove|unlink|rmdir|removedirs)\b|\bfrom\s+os\s+import\b.*\bremove\b|\brmtree\b|(?<!def )\b(?:unlink|rm|rmdir)(?:Sync\b|\s*\()"
+                  r"|\bfs\.(?:promises\.)?(?:rm|rmdir|unlink)\b|\b(?:File|Dir|FileUtils|Deno)\.(?:delete|rm|remove|unlink)|\bunlink\s+(?:['\"$@<]|glob\b)"
+                  r"|\bDelete(?:File|Directory)\b|(?<!-)\brm\s+-\w|\bRemove-Item\b"
+                  # a command that the code starts: os.system('del a'), subprocess.run(['rm', 'a'])
+                  r"|\b(?:system|popen|run|call|check_\w+|exec\w*|spawn\w*|passthru)\s*\(\s*\[?[\\'\"`]+(?:" + "|".join(DELETE) + r")\b", re.I)
+SQL = re.compile(r"\bdrop\s+(?:table|database|schema|(?:materialized\s+)?view|index|sequence|type|function|owned|role|user|column|extension|trigger|constraint)\s+\S"
+                 r"|\btruncate\s+[\w\"]|\bdelete\s+from\b", re.I)
+HINT = re.compile(r"\b(?:" + "|".join([*DELETE, *DOCKER, "git", "gh", "delete", "prune", "mir", "purge", "unregister"]) + r")\b", re.I)
 DOTNET = re.compile(r"(?:::|\.)Delete(?:File|Directory)?$", re.I)
+METHOD = re.compile(r"(?:-\w*x|--?(?:custom)?(?:method|request))[ =:]*delete", re.I)  # -X DELETE, -sXDELETE, --request=delete, -Method Delete
+PATH = re.compile(r"^\.|[*?]|\{\}|[\\/]$|\.(?!x$)[a-z]\w*$", re.I)  # a word that is a file and not a branch: .env, *.py, src/, app.py, xargs' {}, but not release-2.x
 # PowerShell parameters whose value is a setting, not something to delete
 SETTING = {"-erroraction", "-ea", "-errorvariable", "-ev", "-filter", "-include", "-exclude", "-stream", "-credential"}
 
@@ -64,7 +89,7 @@ def closing(text, start, opener, closer):
     raise ValueError("a bracket never closes")
 
 
-HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2")
+HEREDOC = re.compile(r"(?<!<)<<(-?)[ \t]*(['\"]?)([^\W\d][\w.-]*)\2")  # not <<<word, and no number, since 1 << 2 is a sum
 
 
 def body_of(text, heredoc):
@@ -72,9 +97,11 @@ def body_of(text, heredoc):
     line_end = text.find("\n", heredoc.end())
     if line_end < 0:
         return "", ""
-    end = re.compile(rf"^{'[ \t]*' if heredoc[1] else ''}{re.escape(heredoc[3])}[ \t]*\r?$", re.M).search(text, line_end + 1)
-    stop = end.end() if end else len(text)
-    return text[heredoc.end():stop], text[line_end + 1:end.start() if end else len(text)]
+    indent = r"[ \t]*" if heredoc[1] else ""
+    end = re.compile("^" + indent + re.escape(heredoc[3]) + r"[ \t]*\r?$", re.M).search(text, line_end + 1)
+    if not end:
+        raise ValueError("a heredoc never ends")
+    return text[heredoc.end():end.end()], text[line_end + 1:end.start()]
 
 
 def read(text, powershell):
@@ -105,6 +132,11 @@ def read(text, powershell):
         end = closing(text, at + 2, "(", ")")
         inner.append(text[at + 2:end])
         return end + 1
+
+    def assigns():
+        """True when all that PowerShell has read of this command is $x, [string]$x or $a, $b. What follows the = is a command of its own."""
+        # without the & of a && $x = ... and the operators of += and ??=. Five words are plenty, since a long text can hold thousands of =
+        return {w[:1] for w in (*pipelines[-1][-1][:5], word or "") if w.strip("&+?")} <= {"$", "["}
 
     while i < len(text):
         char, two = text[i], text[i:i + 2]
@@ -181,7 +213,7 @@ def read(text, powershell):
         elif char == "|" and two != "||":
             end_word()
             pipelines[-1].append([])
-            i += 2 if two == "|&" else 1
+            i += 1
         elif char == "\n":
             end_pipeline()
             if pending:  # heredoc bodies start on the next line, and each is text handed to its own command
@@ -196,10 +228,16 @@ def read(text, powershell):
             else:
                 i += 1
         elif char in ";&|()" or (powershell and char in "{}"):
-            end_pipeline()
+            if char != "&" or word is not None or pipelines[-1][-1]:  # in PowerShell x | & 'C:/a b.exe' is one pipeline
+                end_pipeline()
+            if char == "&":
+                pipelines[-1][-1].append(Word(char))
             i += 1
         elif char.isspace() or (powershell and char == ","):
             end_word()
+            i += 1
+        elif powershell and char == "=" and assigns():
+            end_pipeline()
             i += 1
         else:
             unsure = unsure or char in "$~{"
@@ -210,30 +248,52 @@ def read(text, powershell):
 
 
 def name_of(word):
-    return re.split(r"[\\/]", word)[-1].lower().removesuffix(".exe")
+    """The program's name, without its folder, .exe or version: python for C:/Python/python3.13.exe, rimraf for rimraf@5."""
+    name = re.sub(r"(?:@.*|\.(?:exe|cmd|bat))$", "", re.split(r"[\\/]", word)[-1].lower(), flags=re.S)
+    return re.sub(r"^(python|perl|ruby|php)[\d.]+$", r"\1", name)
 
 
-def without_prefix(words):
-    """The command itself, after what comes before it: X=1, sudo, then, xargs -0, $x = ..."""
-    if len(words) > 2 and words[1] == "=" and words[0].startswith("$"):
-        words = words[2:]
-    while words:
-        if re.match(r"\w+=", words[0]):
-            words = words[1:]
-        elif name_of(words[0]) in PREFIX:
-            if name_of(words[0]) == "command" and words[1:2] and words[1].lower() == "-v":
-                return []  # only asks where a command is
-            words = words[1:]
-            while words and re.match(r"-|\d+[smhd]?$|[{%]\}?$", words[0]) and words[0] != "{":
-                words = words[1:]
-        else:
-            break
-    return words
+def places(words):
+    """Where the first word that isn't a flag, a number or X=1 can be. The word after a flag can be that flag's value, so then the next one counts too."""
+    for i, word in enumerate(words):
+        if not re.match(r"-|\w+=|[\d.]+[smhd]?$", word):
+            yield i
+            if not word.unsure and not (i and re.fullmatch(r"-[\w-]*[a-z]", words[i - 1], re.I)):  # -n1, -0 and --with=x hold their value
+                return
+
+
+def started(words, powershell):
+    """Every command that these words can start: their own, and the one behind X=1, sudo, then, xargs -0, uv run, docker exec db and the like."""
+    found, starts = {}, [0]
+    for at in starts:  # the list grows on the way: sudo env rm x
+        while at < len(words) and re.match(r"\w+=", words[at]):
+            at += 1
+        if at >= len(words) or at in found:
+            continue
+        name, after = name_of(words[at]), at + 1
+        if name[:1] in ("", "$") and (at or not powershell):  # PowerShell starts $x only after &
+            name = "$"
+        if name in DELETE and at and after == len(words) and words[at - 1] != "&" and not {"xargs", "parallel"} & set(found.values()):
+            continue  # with nothing to delete it is another command's word, as in command -v rm or pytest -k rm. xargs hands it something
+        found[at] = name
+        if len(found) * len(words) > 20000:  # each place looks at all the words behind it. A real command reaches about 200
+            raise ValueError("too many places where a program can start")
+        if name == "find":
+            starts += [i + 1 for i in range(after, len(words)) if words[i] in ("-exec", "-execdir", "-ok", "-okdir")]
+        if name in RUNNERS and RUN & set(words[after:]):
+            after = next(i for i in range(after, len(words)) if words[i] in RUN) + 1
+        elif name not in PREFIX:
+            continue
+        for place in places(words[after:]):
+            starts += [after + place, after + place + 1] if name in NAMED else [after + place]
+    adds = {"xargs", "parallel"} & set(found.values()) and not any("{}" in word for word in words)
+    unseen = [Word("./*")] if adds else []  # what these add at the end: files nobody sees here
+    return [[program, *words[at + 1:], *unseen] for at, name in found.items() for program in (map(Word, UNKNOWN) if name == "$" else [words[at]])]
 
 
 def ours(target, scratchpad, powershell):
     """True when this target is clearly temporary: a full path inside this chat's scratchpad, or a named item in the temp folder."""
-    if target.unsure:
+    if target.unsure or re.match(r"[\\/]{2}", target):  # \\server\x is on another computer. Only looking there would connect to it
         return False
     path = str(target)
     temp = Path(tempfile.gettempdir()).resolve()
@@ -264,7 +324,7 @@ def targets_of(command, args, powershell):
 
 
 def git_deletes(args, ok):
-    """True when this git command throws work away. ok(targets) says whether they are all temporary."""
+    """True when this git command throws work away, commits that only one branch holds included. ok(targets) says whether they are all temporary."""
     folder = None
     while args and args[0].startswith("-"):
         if args[0] in ("-C", "-c", "--git-dir", "--work-tree") and len(args) > 1:
@@ -276,49 +336,82 @@ def git_deletes(args, ok):
     action, args = args[0], args[1:]
     short = "".join(a[1:] for a in args if re.match(r"-\w+$", a))
     plain = [a for a in args if not a.startswith("-")]
+    force, dry = "f" in short or "--force" in args, any(re.fullmatch(r"-[^\Weon]*n\w*", a) for a in args) or "--dry-run" in args  # not the n of -enode_modules
     if action == "push":
-        return "d" in short or any(a in ("--delete", "--mirror", "--prune") or re.match(r"\+?:.", a) for a in args)
+        return not dry and ("d" in short or "f" in short or any(a in ("--delete", "--mirror", "--prune") or a.startswith("--force") or re.match(r"\+|:.", a) for a in args))
     if action == "worktree":
         return plain[:1] == ["remove"] and not ok(plain[1:])
     if folder is not None and ok([folder]):
         return False  # a repo made in the scratchpad
-    if action == "clean":
-        return "n" not in short and "--dry-run" not in args
-    if action == "branch":
-        return "d" in short.lower() or "--delete" in args
-    if action == "tag":
-        return "d" in short or "--delete" in args
-    if action == "reset":
-        return "--hard" in args
-    if action == "checkout":
-        return "f" in short or "--force" in args or "--" in args or "." in args or (len(plain) > 1 and "b" not in short.lower() and "--orphan" not in args)
-    if action == "switch":
-        return "f" in short or "--force" in args or "--discard-changes" in args
-    if action == "restore":
-        return not ("--staged" in args or "S" in short) or "--worktree" in args or "W" in short
-    if action == "update-ref":
-        return "-d" in args
-    if action == "stash":
-        return plain[:1] in (["drop"], ["clear"])
-    if action == "rm":
-        return "--cached" not in args
-    return False
+    new_branch = bool(set(short) & set("bt")) or "--track" in args or "--orphan" in args
+    fetches = any(re.match(r"\+?[^:]+:(?!//|refs/remotes/)", a) and (force or a.startswith("+")) for a in plain)  # +main:main moves a branch of ours
+    return {
+        "branch": force or bool(set(short) & set("dDMC")) or "--delete" in args,
+        "checkout": force or "B" in short or "--" in args or (not new_branch and (len(plain) > 1 or any(map(PATH.search, plain)))),
+        "checkout-index": force,
+        "clean": not dry,
+        "fetch": fetches,
+        "filter-branch": True,
+        "filter-repo": True,
+        "gc": any(a.startswith("--prune=") for a in args),  # with prune and reflog: what takes the way back away
+        "notes": plain[:1] in (["remove"], ["prune"]),
+        "prune": not dry,
+        "pull": fetches,
+        "read-tree": "--reset" in args,
+        "reflog": plain[:1] in (["expire"], ["delete"]),
+        "reset": "--hard" in args or "--merge" in args,
+        "restore": not ("--staged" in args or "S" in short) or "--worktree" in args or "W" in short,
+        "rm": "--cached" not in args and not dry,
+        "stash": plain[:1] in (["drop"], ["clear"]),
+        "submodule": plain[:1] == ["deinit"] and force,
+        "switch": force or "C" in short or "--force-create" in args or "--discard-changes" in args,
+        "tag": force or "d" in short or "--delete" in args,
+        "update-ref": True,
+    }.get(action, False)
 
 
-def deletes(words, powershell, scratchpad, depth):
+def web_deletes(args):
+    """True when a request's method is DELETE, as one word (-XDELETE) or two (-X DELETE)."""
+    return any(METHOD.fullmatch(part) for part in [*args, *map(" ".join, zip(args, args[1:]))])
+
+
+def gh_deletes(args):
+    """True when this GitHub command deletes something there, or moves a branch with force."""
+    words = [a.lower() for before, a in zip(["", *args], args) if not a.startswith("-") and before not in ("-R", "--repo")]
+    if words[:1] == ["api"]:
+        return web_deletes(args) or any(a.endswith("force=true") or re.search(r"\bmutation\b.*\b(?:(?:delete|remove|clear|unlink)[A-Z]|force:\s*true)", a, re.S) for a in args)
+    if words[:2] == ["repo", "sync"]:
+        return "--force" in args
+    if words[:2] in (["pr", "merge"], ["pr", "close"]) and any(re.match(r"-\w*d", a) and not a.quoted for a in args):
+        return True
+    level = 3 if words[:2] in (["repo", "deploy-key"], ["repo", "autolink"]) else 2  # gh release delete, gh project item-delete, gh repo deploy-key delete
+    if any(re.match(r"--delete-branch(?!-|=[0f])", a) for a in args):  # =false keeps the branch
+        return True
+    return any(re.search(r"(?:^|-)(?:delete|remove)(?:$|-)", w) for w in words[:level])
+
+
+def docker_deletes(args):
+    """True for docker rm, docker volume rm, docker system prune and the like, for docker compose down with its volumes or images and for
+    podman system reset, which empties everything."""
+    own = set(args[:next((i for i, a in enumerate(args) if a in RUN), len(args))])  # after these come another program's words
+    if {"rm", "rmi", "remove", "prune"} & own or "reset" in own and {"system", "machine"} & own:
+        return True
+    return "down" in args and any(a in ("-v", "--volumes") or a.startswith("--rmi") for a in args)
+
+
+def deletes(words, powershell, scratchpad):
     """True when this one command deletes something that isn't clearly temporary."""
     def ok(targets):
         return bool(targets) and all(ours(t, scratchpad, powershell) for t in targets)
 
     if any(not w.quoted and DOTNET.search(w) for w in words):  # [IO.File]::Delete(...), $file.Delete()
         return True
-    words = without_prefix(words)
-    if not words:
-        return False
     name, args = name_of(words[0]), words[1:]
     flags = {a.lower() for a in args}
     if name in DELETE:
         return "-whatif" not in flags and not ok(targets_of(words[0], args, powershell))
+    if name in ("%", "foreach-object"):  # Get-Item x | % Delete
+        return "delete" in flags
     if name == "git":
         return git_deletes(args, ok)
     if name == "find":
@@ -327,46 +420,53 @@ def deletes(words, powershell, scratchpad, depth):
             if arg.startswith(("-", "(", "!")):
                 break
             starts.append(arg)
-        runs = any(a in ("-exec", "-execdir", "-ok", "-okdir") and args[i + 1:] and deletes(args[i + 1:], powershell, None, depth) for i, a in enumerate(args))
-        return runs or ("-delete" in args and not ok(starts))
+        return "-delete" in args and not ok(starts)
     if name == "gh":
-        return "delete" in args[:2] or (args[:1] == ["api"] and "delete" in flags) or "--delete-branch" in args or (args[:2] == ["pr", "merge"] and "-d" in args)
-    if name in ("docker", "podman"):
-        return any(a in ("rm", "rmi", "prune") for a in args[:2]) or ("down" in args and bool(flags & {"-v", "--volumes"}))
+        return gh_deletes(args)
+    if name in WEB:
+        return web_deletes(args)
+    if name in DOCKER:
+        return docker_deletes(args)
+    if name == "wsl":
+        return "--unregister" in flags
     if name in ("robocopy", "rsync"):
-        return bool(flags & {"/mir", "/purge"}) or any(f.startswith("--delete") for f in flags)
+        return bool(flags & {"/mir", "/purge", "//mir", "//purge"}) or any(re.match(r"--del(?:ete|$)", f) for f in flags)
     return False
+
+
+def any_deletes(pipeline, powershell, scratchpad, depth):
+    """True when a command in this pipeline, or one that it starts, deletes something that isn't clearly temporary."""
+    commands = [command for words in pipeline for command in started(words, powershell)]
+    if any(deletes(command, powershell, scratchpad) for command in commands):
+        return True
+    names, everything = {name_of(command[0]) for command in commands}, [w for words in pipeline for w in words]
+    if names & RUNS_TEXT and (CODE.search(" ".join(everything)) or SQL.search(" ".join(everything))):
+        return True
+    if not names & SHELLS:
+        return False
+    # a command handed to another shell, as an argument or through the pipe
+    other = bool(names & POWERSHELL) or "cmd" in names
+    handed = [w for w in everything if w.quoted]
+    handed += [" ".join(command[i:]) for command in commands if name_of(command[0]) in SHELLS for i in range(1, min(len(command), 40))]
+    return any(finds(part, other, scratchpad, depth + 1) for part in handed)
 
 
 @functools.lru_cache(maxsize=None)
 def finds(text, powershell, scratchpad, depth=0):
-    """True when running this text would delete something that isn't clearly temporary."""
-    if depth > 5:
+    """True when running this text would delete something that isn't clearly temporary, and when it is too deep or too long to follow."""
+    if depth > 5 or time.monotonic() > LATEST:
         return True
     try:
         pipelines, inner = read(text, powershell)
-    except ValueError:  # this reader can't follow it, so ask only if it mentions a delete at all
-        return bool(re.search(r"\b(?:" + "|".join(DELETE) + r")\b|\bgit\b|-delete\b", text, re.I) or CODE.search(text) or SQL.search(text))
-    if any(finds(part, powershell, scratchpad, depth + 1) for part in inner):
-        return True
-    for pipeline in pipelines:
-        if any(deletes(words, powershell, scratchpad, depth) for words in pipeline):
-            return True
-        names = {name_of(w[0]) for w in map(without_prefix, pipeline) if w}
-        everything = [w for words in pipeline for w in words]
-        if names & RUNS_TEXT and (CODE.search(" ".join(everything)) or SQL.search(" ".join(everything))):
-            return True
-        if names & SHELLS:  # a command handed to another shell, as an argument or through the pipe
-            other = bool(names & POWERSHELL) or "cmd" in names
-            handed = [w for w in everything if w.quoted]
-            handed += [" ".join(words[i:]) for words in map(without_prefix, pipeline) if words and name_of(words[0]) in SHELLS for i in range(1, min(len(words), 40))]
-            if any(finds(part, other, scratchpad, depth + 1) for part in handed):
-                return True
-    return False
+        return any(finds(part, powershell, scratchpad, depth + 1) for part in inner) or any(any_deletes(pipeline, powershell, scratchpad, depth) for pipeline in pipelines)
+    except ValueError:  # this check can't follow it. What another shell is given can also be plain text, such as "it's done"
+        return not depth or bool(HINT.search(text) or CODE.search(text) or SQL.search(text))
 
 
 def reason(given):
     """What to tell the user, or None when nothing is deleted."""
+    global LATEST
+    LATEST = time.monotonic() + SECONDS
     tool, args = given["tool_name"], given.get("tool_input") or {}
     if tool == "ExitWorktree":
         return "This removes a worktree folder and its branch (rule 67)." if args.get("action") == "remove" else None

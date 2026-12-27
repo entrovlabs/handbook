@@ -1,7 +1,7 @@
 """Claude Code hook: shows the user which Handbook a chat loaded, at its first message. When the Handbook changes after that, it gives
 the chat the changed rules, the UI rules too if it has loaded them, and it warns when it can't or when no Handbook is loaded, with a
 Windows pop-up for each. A changed guide is not announced: Claude reads it again before each job.
-Runs on SessionStart and UserPromptSubmit, for every project.
+After a chat is compacted it tells Claude what to check again (rule 7). Runs on SessionStart and UserPromptSubmit, for every project.
 It proves which Handbook text was loaded, not that Claude followed it. Standard library only; it never blocks a message."""
 import hashlib
 import json
@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import notify
@@ -17,7 +18,7 @@ HOME = Path(__file__).resolve().parent.parent  # installed at ~/.claude/hooks/
 # One tiny file per chat, and one copy of each Handbook version a chat loaded, to compare with later.
 # shortcut: never cleaned up; sweep old ones if the folder ever grows large.
 STATE = Path(tempfile.gettempdir()) / "claude-handbook-check"
-INSTALLED = ("install.py", "settings.json", "hooks", "rules", "guides", "brand", "team.md")  # what install.py copies or reads
+INSTALLED = ("install.py", "settings.json", "hooks", "rules", "guides", "skills", "brand", "team.md")  # what install.py copies or reads
 SETTINGS = "team-settings.md"  # beside the Handbook's CLAUDE.md, which imports it
 MOST = 8000  # characters of changed rules to hand over
 LIMIT = 10000  # characters Claude Code passes on from one hook: anything longer becomes a file the chat isn't told to read
@@ -27,16 +28,17 @@ RULE = re.compile(r"^(?:- \*\*UI )?(\d+[a-z]?)\. ", re.M)  # "67. " in CLAUDE.md
 
 
 def handbook_path(home):
-    """The Handbook CLAUDE.md that install.py imports: the first @ line of the personal CLAUDE.md that imports a CLAUDE.md,
-    so the person's own imports before it are skipped."""
-    personal = home / "CLAUDE.md"
+    """The Handbook CLAUDE.md that the personal one imports, known by this hook beside it: another CLAUDE.md there is the person's own.
+    Without one, an import that leads nowhere is taken for a Handbook that moved away."""
+    personal, imported = home / "CLAUDE.md", []
     if not personal.exists():
         return None
-    for line in personal.read_text("utf-8").splitlines():
+    for line in personal.read_text("utf-8-sig").splitlines():  # Windows PowerShell 5.1 can put a byte-order mark first
         target = line[1:].strip()
         if line.startswith("@") and target.endswith("CLAUDE.md"):
-            return Path(os.path.expanduser(target.replace("\\ ", " ")))
-    return None
+            imported.append(home / os.path.expanduser(target.replace("\\ ", " ")))
+    ours = [path for path in imported if (path.parent / "hooks" / "handbook_check.py").exists()]
+    return next(iter(ours or [path for path in imported if not path.exists()]), None)
 
 
 def loaded_text(book):
@@ -46,15 +48,19 @@ def loaded_text(book):
 
 
 def parts(book):
-    """(commit, branch, edited) of the Handbook folder, or None when it has no git."""
+    """(commit, branch, edited) of the Handbook folder, or None when it has no git or git can't say."""
     def git(*args):
         return notify.run(book.parent, "git", *args)
 
     commit = git("log", "-1", "--format=%h")
-    if commit is None:
-        return None
-    edited = bool(git("status", "--porcelain", "--", book.name, SETTINGS))
-    return commit, git("branch", "--show-current") or "detached HEAD", edited
+    status = None if commit is None else git("status", "--porcelain", "--", book.name, SETTINGS)
+    branch = None if status is None else git("branch", "--show-current")
+    return None if branch is None else (commit, branch or "detached HEAD", bool(status))
+
+
+def no_answer(book, found):
+    """True when the Handbook has git and git couldn't say which version this is, such as on a busy laptop. That is no approval."""
+    return found is None and any((folder / ".git").exists() for folder in book.parents)
 
 
 def version(found):
@@ -139,6 +145,9 @@ def handbook_note(home, root, session, state, event):
     loaded, *shown = seen.read_text("utf-8").split()
     if loaded != digest:
         found, before = parts(book), state / f"{loaded}.md"
+        if no_answer(book, found):
+            return ("Handbook warning: its rules changed since this chat started, and git can't say whether that is approved. So this chat keeps the "
+                    f"rules it loaded, and its next message asks git again. Fix if this repeats: run git status in {book.parent}.", None, None)
         if found and (found[2] or found[1] != "main"):
             return None  # someone's unapproved edit: this chat keeps the rules it loaded until it's merged
         said, rules = update(before.read_text("utf-8"), raw.decode("utf-8")) if before.exists() else ("", None)
@@ -155,12 +164,18 @@ def handbook_note(home, root, session, state, event):
                 f"Handbook Updated ({title_case(said)})", f"This Chat Now Has Every Rule{upto}")
     if shown:
         return None
-    seen.write_text(f"{digest} shown", "utf-8")
     own = (root / "CLAUDE.md").exists() and root.resolve() != book.parent.resolve()
     found = parts(book)  # git runs once, for both texts
     upto = top_rule(raw.decode("utf-8"))
-    notice = f"Handbook: {version(found)}, " + (f"every rule{upto}, " if upto else "") + "loaded at chat start" + (" | this project's CLAUDE.md wins where it differs" if own else "")
-    return notice, loaded_issue(found), None
+    # on a branch or with edits, these rules can differ from the merged ones, and nobody has approved them yet. A plain git diff can write in the repo
+    differs = "" if not found or not found[2] and found[1] == "main" else notify.run(
+        book.parent, "git", "-c", "diff.autoRefreshIndex=false", "diff", "--numstat", "main", "--", book.name, SETTINGS, late="late")
+    draft = differs not in ("", "late")
+    notice = (("Handbook warning: this chat loaded draft rules that are not merged. " if draft
+               else "Handbook warning: git can't say whether these rules are merged. " if differs or no_answer(book, found) else "") + f"Handbook: {version(found)}, "
+              + (f"every rule{upto}, " if upto else "") + "loaded at chat start" + (" | this project's CLAUDE.md wins where it differs" if own else ""))
+    seen.write_text(f"{digest} shown", "utf-8")  # not before git has answered: a check that is stopped by then shows it at the next message
+    return notice, ("Draft " if draft else "") + loaded_issue(found), f"This Chat Has Every Rule{upto}" if upto else None
 
 
 def ui_note(home, session, state, transcript, room):
@@ -212,11 +227,20 @@ def setup_note(home):
     if not found or found[2] or found[1] != "main":
         return None
     where = f"\nThe Handbook folder is {book.parent}."
-    behind = notify.behind(book.parent, "main")
-    if behind:
-        return f"Handbook behind GitHub: pull it, then run install.py.{where}", "Handbook Behind GitHub", "Pull It, Then Run install.py"
-    installed = home / "handbook-installed.txt"  # the commit install.py last ran at
-    if installed.exists() and notify.run(book.parent, "git", "diff", "--name-only", installed.read_text("utf-8").strip(), "HEAD", "--", *INSTALLED):
+    remotes = {"origin": ("Handbook behind GitHub: pull it", "Handbook Behind GitHub")}
+    if notify.github_repo(book.parent, "upstream"):  # a team's own copy of the public edition: origin is theirs and upstream is ours
+        # theirs first: once a teammate took our update, pulling it from us again would only repeat the same merge
+        remotes = {"origin": ("Handbook behind your team's own copy on GitHub: pull it (git pull)", "Handbook Behind Your Team's Copy"),
+                   "upstream": ("Handbook behind GitHub: pull it from upstream (git pull --no-rebase upstream main)", "Handbook Behind GitHub")}
+        if not notify.github_repo(book.parent):  # theirs isn't on GitHub, so gh can't be asked about it
+            del remotes["origin"]
+    for remote, (said, issue) in remotes.items():
+        behind = notify.behind(book.parent, "main", remote)
+        if behind:
+            return f"{said}, then run install.py.{where}", issue, "Pull It, Then Run install.py"
+    record = home / "handbook-installed.txt"  # its first line is the commit install.py last ran at
+    installed = record.read_text("utf-8").partition("\n")[0].strip() if record.exists() else None
+    if installed and notify.run(book.parent, "git", "diff", "--name-only", installed, "HEAD", "--", *INSTALLED):
         return f"Handbook pulled but not installed: run install.py.{where}", "Handbook Pulled but Not Installed", "Run install.py"
     problem = gh_problem() if behind is None else None  # without this, updates go unnoticed and nothing says why
     if problem:
@@ -230,7 +254,7 @@ def gh_problem():
     offline never counts as signed out."""
     if shutil.which("gh") is None:
         return "gh is not installed"
-    if notify.run(Path.home(), "gh", "auth", "token") is None:
+    if notify.run(Path.home(), "gh", "auth", "token", late="") is None:
         return "gh is not signed in"
     return None
 
@@ -251,16 +275,21 @@ def failed(error):
 
 
 def main():
-    given = notify.hook_input()
+    given, started = notify.hook_input(), time.monotonic()
     event = given.get("hook_event_name", "UserPromptSubmit")
     root = Path(given.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
     try:
         session, transcript = given.get("session_id", "unknown"), given.get("transcript_path")
         found = [handbook_note(HOME, root, session, STATE, event)]
-        if found[0] and found[0][2] is None:  # the chat's first message, with nothing wrong so far
-            old = setup_note(HOME)
+        if found[0] and "loaded at chat start" in found[0][0]:  # the chat's first message
+            # up to twelve more calls, so not when git is slow: Claude Code stops a check after 10 seconds and then shows nothing of it
+            slow = time.monotonic() - started > 2
+            old = ("git is slow, so nobody checked whether it is up to date", *found[0][1:]) if slow else setup_note(HOME)
             if old:  # its pop-up takes the place of "Handbook Loaded"
                 found[0] = (f"{found[0][0]} | {old[0]}", *old[1:])
+        if given.get("source") == "compact":
+            found.append(("Handbook: this chat was just compacted, maybe mid-task. Claude: before going on, check the branch, the last commit "
+                          "and the ports and read the plan section again. The summary can be wrong about them (rule 7).", None, None))
         if event != "SessionStart":
             found.append(ui_note(HOME, session, STATE, transcript, LIMIT - 500 - len(found[0][0] if found[0] else "")))
             if not (found[0] and "loaded at chat start" in found[0][0]):  # not at the first message: its pop-up is what asks Windows

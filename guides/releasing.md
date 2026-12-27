@@ -33,6 +33,7 @@ Written on 2026-12-20, after the public Handbook first shipped with no uninstall
 - **Packages:** rule 68.
 - **Sign-in and ports:** rules 24, 21 and 27.
 - **Equipment and money:** the Safety line at the top of the Handbook.
+- **Threat model, incident plan and a clean computer:** the checks in `~/.claude/guides/audits.md` (rule 75).
 
 ## After Release
 - **Support:** say where people report problems and who answers.

@@ -12,7 +12,7 @@ Claude says when one of these has come. The user chooses the scope.
 | Before anyone outside the team first uses it | Everything |
 | Before it goes public or commercial | Everything not audited since it last changed and all of `~/.claude/guides/releasing.md` |
 | After a phase that changes sign-in, saving, updates or payments | What the phase changed and every path through it |
-| 6 months after the last audit, while people use it | What changed since, the old fixes, the packages and what stays open |
+| 6 months after the last audit, while people use it | What changed since, the old fixes and check 5 below |
 
 When an audit ends, write the next date in the roadmap's Later section (rule 56).
 
@@ -28,7 +28,7 @@ A check that is skipped gets a reason and a trigger to look again, in the roadma
 | 2 | Security review | Before merging a change to sign-in, secrets, input, files, updates or payments | `/security-review` on the branch, then a reviewer who did not write it | Each high and medium finding is fixed or answered | The change touches none of these |
 | 3 | Package scan | Before each release and as rule 68 says | `pip-audit`, `npm audit` or osv.dev, on what really ships | Each known flaw is fixed or has a reason why it can't be reached | The project has no packages |
 | 4 | Founder accounts | When the project gets its first repo or outside service, then every 6 months | List each account that can change or release the product. Check its second sign-in step, its recovery and who else can open it | No account has only a password and each can be recovered | Never |
-| 5 | Repeat checks | Every 6 months while people use it | Run 3, 4 and 7 again and go through what stays open | Each has a new date | Nobody uses it yet |
+| 5 | Repeat checks | Every 6 months while people use it | Run 3 (packages), 4 (founder accounts) and 7 (clean computer) again. Go through what stays open | Each has a new date | Nobody uses it yet |
 
 ### Before Anyone Outside Uses It
 
@@ -60,15 +60,17 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 
 **Always:**
 - Every app, page and route with who may use it. Internal tools count too.
-- Bugs, data loss and real load. Write down the load you assume.
+- Bugs, data loss, slow spots and real load. Write down the load you assume. Risky code without a test is a finding too.
 - The data's journey from import to processing to export and what goes wrong at each hand-over.
+- **The database itself:** does each copy have the structure its files say? Does the stored data contradict itself? Is it still fast with a year of data? What only grows?
 - What happens when something is cut short: power, connection, disk or a second click.
 - Recovery with a restore really tried.
 - The last audit's findings: do the fixes still hold?
 
 **Picked per audit:**
-- Repeated or unused code and screens.
+- Code, screens and packages that could go: unused, repeated or more than the job needs.
 - Cosmetics on real screens, as "Run a Cosmetic Check" below says. Always picked before anyone outside first uses it and after a big redesign, unless it has no screens.
+- Search and AI visibility (SEO, GEO and AEO). Always picked before a public website launches. Do the pages answer the questions people really ask, does each claim have a source and a date and does the structured data match the page? Two weeks after launch, check Search Console and ask a few AI tools what the company does.
 - Two people at once.
 - Time, time zones and wrong clocks.
 - AI results that claim more than was measured.
@@ -82,7 +84,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 ### 2. Plan the Chats
 - **One audit per chat:** a main audit filled one chat. Cosmetics and OWASP each need their own.
 - **The order:** structured audit, its fixes, threat model, OWASP audit, its fixes, recheck.
-- **OWASP:** gets a spec and a plan first. The threat model tells it where to look hardest.
+- **OWASP:** gets a spec and a plan first. The threat model tells it where to look hardest. Use a chat that has not seen earlier security findings and compare the lists afterwards.
 
 ### 3. Look and Change Nothing
 - **Read only:** no fix, however small. Note the commit the audit ran on.
@@ -90,6 +92,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 - **Follow whole paths:** from the screen to the database and back. Press the buttons and read the network list, since a list of routes made from the code misses some.
 - **Try it:** running the real program in a temporary folder settles in a minute what its documentation can't.
 - **Unused code:** search for each name in the whole repo first. Names built while the program runs give false hits.
+- **Shortcut notes:** a `shortcut:` comment in the code names a known limit. It is a finding only once that limit is reached.
 - **Big folders:** leave data and model folders out of searches.
 - **The laptop:** check free memory and disk before a big test suite. With other large programs open, run the suite in one part. Running out of memory fails tests for a false reason.
 
@@ -102,13 +105,14 @@ It goes in `docs/project/audit-<date>.md`, such as `audit-2026-11-02.md`, and st
 - **How sure:** Run (seen happening), Run with a Stand-in (one part was faked) or Read (from the code only).
 - **A second look:** open the code of every finding again and run the serious ones from a clean start. Some fall away.
 - **Try a suggested fix** before it goes in the report or mark it "not tried".
+- **Look for an older decision** in git and the old plans before suggesting a change. One audit suggested two things the user had already decided the other way.
 - **Also list** what was checked and sound. Then list what was not checked and why.
 
 ## Run a Cosmetic Check
 Part of check 6, in a chat of its own. Our first one found 22 cosmetic findings and 3 real screen bugs that the main audit had missed.
 
 - **Set up:** real screens on throwaway data, as in "Look and Change Nothing" above.
-- **Try:** every page and dialog at 1024, 1280, 1440 and 1920 px wide, in light and dark. Add phone width where people use it on a phone. Fill them with no data, normal data and very full data.
+- **Try:** every page and dialog at 1024, 1280, 1440, 1500 (UI 23) and 1920 px wide, in light and dark. Add phone width where people use it on a phone. Fill them with no data, normal data and very full data. Sweep all widths too, every 4 px on phones and every 20 px above, since faults sit between the usual sizes. Repeat it on a phone zoomed to 240 px and with text at 150% and 200%.
 - **Look for:** things that overlap, get cut off or don't line up. Also small text, small touch areas, weak contrast and two names or date formats for the same thing.
 - **Compare with** the project's UI rules and name the rule each finding breaks.
 - **Report:** real bugs (S1, S2) apart from cosmetic findings (C1, C2). Each has its screen, width, theme and place in the code. Then list what was not seen.
@@ -132,6 +136,7 @@ Each one comes from a real miss.
 - **What if it goes silent?** A check that can stop running needs an alarm for its silence, not only for a bad answer.
 - **What if many come at once?** Test every limit with requests side by side. A record that is read, acted on and only then saved lets them all through.
 - **What can change between the check and the use?** A file, a session or a program behind a port.
+- **What does the folder it runs in bring along?** Windows starts a program lying in the current folder before the real one. Git starts programs that the folder's own git settings name.
 - **What if the second half fails?** Make it fail in a test. Reading doesn't show which steps save by themselves.
 - **What if the clock is wrong?** Ask it of every date that a check trusts.
 - **Who proves they sent this?** Holding a key is not the same as being the customer.
@@ -150,5 +155,6 @@ Each one comes from a real miss.
 - **Is the stand-in as strict as the real service?** Read the service's limits page and build them in.
 - **Do the two halves work joined?** Each can be right alone.
 - **Has anyone looked at what the person sees?** Press the button and scan the code.
+- **If it now stops when it fails, how do people get out?** The way out can't depend on the thing that broke.
 - **Would a test notice if it broke?** Break the safety lines one at a time and see.
 - **Can we stop it at the root?** The user's plain questions twice led to a better fix than the one offered.
