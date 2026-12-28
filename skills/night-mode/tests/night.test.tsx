@@ -31,7 +31,7 @@ const TALK = [{ role: 'user', text: 'Build the header.', toolUses: [] }, { role:
 
 type World = {
   now?: number; kept?: Night; mode?: string; box?: string; isBoxHidden?: boolean; isFilled?: boolean; isListBroken?: boolean; isUsageBroken?: boolean; isBoxBroken?: boolean
-  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; isQuick?: boolean; openedAt?: number; isCompactSkipped?: boolean; during?: () => Promise<unknown>; atRead?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; started?: string; usage?: object[]
+  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; isQuick?: boolean; openedAt?: number; isCompactSkipped?: boolean; during?: () => Promise<unknown>; atRead?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; session?: string | null; started?: string; usage?: object[]
 }
 
 /** The kit stops a test after 5 seconds. On a busy computer the first one, which also loads the mod, took longer, so here each gets 30. */
@@ -48,6 +48,7 @@ function world(on: On, given: World = {}) {
   const clock = mock.clock(on, { now: given.now ?? EVENING })
   const session = mock.session(on)
   mock.env(on, given.id ? { CLAUDE_CODE_HOST_SESSION_ID: given.id } : {})
+  on('session.id', () => (given.session === null ? { deny: 'no answer' } : { value: given.session ?? 'session-first' }))
   on('store.get', (_, e) => (given.isStoreBroken ? { deny: 'no answer' } : { value: seen.store.get(e.key) }))
   on('store.set', (_, e) => { if (given.isLocked) return { deny: 'another chat holds it' }; seen.store.set(e.key, e.value); return { value: undefined } })
   on('store.delete', (_, e) => { if (given.isStoreBroken || given.isLocked) return { deny: 'no answer' }; seen.store.delete(e.key); return { value: undefined } })
@@ -589,28 +590,6 @@ test('a second No End at the same moment runs on', async ($, on) => {
   await typed($, 'on')
   expect(await $.tool.check(DELETE)).toMatchObject({ decision: 'deny' })
   expect([...seen.store.keys()].filter(key => key.startsWith('open:'))).toHaveLength(1)
-})
-
-test('Show Text shows what Start will send, also while it changes', async ($, on) => {
-  const { seen } = world(on)
-  const ui = await $.ui.mount(BAR)
-  const shown = async () => (await ui.find({ type: 'Text', text: /^Night mode is on until/ }))?.text
-  await ui.press({ key: 'setup' })
-  expect(await shown()).toBeUndefined()
-  await ui.press({ key: 'text' })
-  expect([await shown(), (await ui.find({ key: 'text' }))?.text]).toEqual([TEXT, 'Hide Text'])
-  const all = (await ui.findAll({ type: 'Box' }))[0]!.text
-  expect(all.indexOf('Night mode is on until')).toBeLessThan(all.indexOf('Until:')) // above, so the buttons keep their place
-  await ui.input({ key: 'until', text: '25:00', kind: 'change' })
-  expect(await shown()).toBeUndefined() // no text without a time
-  await ui.press({ key: 'noend' })
-  await ui.press({ key: 'push' })
-  expect(await shown()).toBe(nightText({ until: null, may: { ...ALL, push: false } }))
-  const last = await shown()
-  await ui.press({ key: 'text' })
-  expect([await shown(), (await ui.find({ key: 'text' }))?.text]).toEqual([undefined, 'Show Text'])
-  await ui.press({ key: 'start' })
-  expect(seen.sent[0]?.text).toBe(last!)
 })
 
 test('a wrong time or another mode starts nothing and says what to do', async ($, on) => {
@@ -1751,14 +1730,6 @@ test('a note or a remembered switch from another program never brings a merge', 
   expect(seen.box).toBe(TEXT)
 })
 
-test('Show Text shows the rules too', async ($, on) => {
-  world(on)
-  const ui = await $.ui.mount(BAR)
-  await ui.press({ key: 'setup' })
-  await ui.press({ key: 'text' })
-  expect(await ui.find({ type: 'Text', text: rulesText({ until: ONE, may: ALL }) })).toBeDefined()
-})
-
 test('the bar names its version by day and by night', async ($, on) => {
   world(on)
   const ui = await $.ui.mount(BAR)
@@ -1777,6 +1748,56 @@ test('a fork of a chat with Merge on goes on without it, and Claude hears so onc
   expect(told()).toEqual([COPIED])
   const ui = await $.ui.mount(BAR)
   expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Next Chats' })).toBeDefined()
+})
+
+test('a fork in a terminal goes on without Merge', async ($, on) => {
+  const given: World = {}
+  const { told } = world(on, given)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'start' })
+  await enter($, nightText({ until: ONE, may: { ...ALL, merge: true } }))
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+  given.session = 'session-copy'
+  await $.tool.check(DELETE)
+  await $.tool.check(DELETE)
+  expect(told().filter(text => text === COPIED)).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Next Chats' })).toBeDefined()
+})
+
+test('a resumed chat in a terminal keeps Merge', async ($, on) => {
+  const mine: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'session-first' }
+  const { told } = world(on, { kept: mine })
+  await $.tool.check(DELETE)
+  expect(told()).toEqual([])
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+})
+
+test('a chat whose id nobody tells never merges', async ($, on) => {
+  const { told } = world(on, { session: null, kept: { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent' } })
+  await $.tool.check(DELETE)
+  expect(told()).toEqual([COPIED])
+})
+
+test('Start without a chat id sends a text without Merge, and the night still runs', async ($, on) => {
+  const { seen, told } = world(on, { session: null })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'start' })
+  expect(seen.sent[0]?.text).toBe(TEXT)
+  expect((await $.tool.check(DELETE)).decision).toBe('deny')
+  expect(told()).toEqual([])
+})
+
+test('Set Up has no more than Cancel and Start at its end', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  expect(await ui.find({ key: 'text' })).toBeUndefined()
+  expect([(await ui.find({ key: 'cancel' }))?.text, (await ui.find({ key: 'start' }))?.text]).toEqual(['Cancel', 'Start'])
 })
 
 test('a restart of the same chat keeps Merge', async ($, on) => {

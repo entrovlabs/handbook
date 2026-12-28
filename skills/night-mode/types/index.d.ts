@@ -15,7 +15,7 @@ export type Skipped = { at: number; what: string }
 export type List = { rows: Skipped[]; gone?: Skipped[][] }
 
 /** What Set Up and Edit hold while they are open. `openedAt` is the moment they opened. */
-export type Form = { time: string; isNoEnd: boolean; may: May; error: string; isTextShown: boolean; openedAt?: number }
+export type Form = { time: string; isNoEnd: boolean; may: May; error: string; openedAt?: number }
 
 declare module 'claude-code' {
   interface PluginState {

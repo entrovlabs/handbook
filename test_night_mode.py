@@ -18,7 +18,7 @@ code = "".join(p.read_text("utf-8") for p in sorted((MOD / "hooks").glob("*.ts*"
 # It draws its bar, keeps its own values, sends the night text on the person's own press and says no. It has no way to a file, a program or the
 # network, and no question gets a yes. Whoever adds a new kind of call has to add it here too, so none comes in by accident.
 MAY = {"clock.after", "clock.every", "clock.now", "command.register", "env.get", "prompt.fill", "prompt.read", "prompt.submit", "session.append",
-       "session.info", "session.messages", "session.usage", "state.get", "state.set", "store.delete", "store.get", "store.set", "ui.copy", "ui.resolve"}
+       "session.id", "session.info", "session.messages", "session.usage", "state.get", "state.set", "store.delete", "store.get", "store.set", "ui.copy", "ui.resolve"}
 used = set(re.findall(r"\$\.(\w+\.\w+)", code))
 assert used == MAY, f"only here or only there: {used ^ MAY}"
 assert re.findall(r"env\.get\((.+?)\)", code) == ["'CLAUDE_CODE_HOST_SESSION_ID'"]

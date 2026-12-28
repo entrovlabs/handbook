@@ -44,14 +44,14 @@ async function isOpen($: EngineInterface, { until, since }: Night): Promise<bool
   return until !== null || $.store.get(`open:${since}`).then(Boolean, () => true)
 }
 
-/** This chat's own id in the desktop app. */
+/** This chat's own id: the desktop app's, or Claude Code's own in a terminal. A resumed chat keeps it and a fork gets a new one. */
 async function chatId($: EngineInterface): Promise<string | undefined> {
-  return $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
+  return (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')) ?? $.session.id().catch(() => undefined)
 }
 
-/** Merge holds only in the chat where the person switched it on. A fork takes the whole night along and goes on without it. */
+/** Merge holds only in the chat where the person switched it on. A fork takes the whole night along and goes on without it. So does a chat without an id. */
 async function ownMerge($: EngineInterface, tonight: Night): Promise<Night> {
-  if (tonight.chat === (await chatId($))) return tonight
+  if (tonight.chat !== undefined && tonight.chat === (await chatId($))) return tonight
   const rest = { ...tonight, may: withoutMerge(tonight.may) }
   const { version } = await $.state.get(NIGHT)
   const { isSet } = await $.state.set(NIGHT, rest, { ifVersion: version, lasts: 'transcript' })
@@ -139,7 +139,8 @@ async function begin($: EngineInterface, typed: string | null, may: May, drawn?:
   } catch {
     return STORE_ERROR // without its mark it would end at once
   }
-  const tonight: Night = { until, since, may, step: isFirst ? 'next' : 'way', isAgain, chat: may.merge ? await chatId($) : undefined }
+  const chat = may.merge ? await chatId($) : undefined
+  const tonight: Night = { until, since, may: chat === undefined ? withoutMerge(may) : may, step: isFirst ? 'next' : 'way', isAgain, chat }
   const isReplaced = await finish($, 'changed', tonight) // one that still runs ends here, so its text and its other chats end too
   await surely($, async () => $.store.set('last', { time: time ?? (await last($)).time, may: withoutMerge(may) }))
   await forget($)
@@ -379,7 +380,7 @@ export const register: Register = on => {
     /** Set Up and Edit. The second press on Edit closes it. */
     const open = async () => {
       const [running, { time, may }] = [await current($), await last($)]
-      const fresh = { time: running?.until ? clock(running.until) : time, isNoEnd: running?.until === null, may: running?.may ?? may, error: '', isTextShown: false, openedAt: await $.clock.now() }
+      const fresh = { time: running?.until ? clock(running.until) : time, isNoEnd: running?.until === null, may: running?.may ?? may, error: '', openedAt: await $.clock.now() }
       await update($, setup, was => (was && running ? null : fresh))
     }
     const flip = (which: keyof May, name: string) => (
@@ -448,8 +449,6 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap={room} {...(tonight ? {} : { padding: room && 'xs' })}>
           {tonight?.until === null && tonight.may.next && <Text color="subtle">Save Also Stops Night Mode in the Chats It Started</Text>}
-          {form.isTextShown && until !== undefined && <Text color="subtle">{nightText({ until, may: form.may })}</Text>}
-          {form.isTextShown && until !== undefined && <Text color="subtle">{rulesText({ until, may: form.may })}</Text>}
           <Box {...row}>
             {label('Until:')}
             <Input key="until" placeholder="Time" value={form.isNoEnd ? '' : form.time} submitLabel="Set"
@@ -469,7 +468,6 @@ export const register: Register = on => {
             {label('May Do Alone:')}
             <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', 'Start Next Chats')}</Box>
             <Box {...right}>
-              <Button key="text" label={form.isTextShown ? 'Hide Text' : 'Show Text'} onPress={() => update($, setup, was => was && { ...was, isTextShown: !was.isTextShown })} />
               <Button key="cancel" label="Cancel" onPress={() => update($, setup, () => null)} />
               <Button key="start" label={main} variant="primary" onPress={start} />
             </Box>

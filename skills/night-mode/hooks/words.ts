@@ -7,7 +7,7 @@ const DAY = 24 * HOUR
 /** The tool that starts a chat in the desktop app. With a card it waits for a click. */
 export const CARD = 'mcp__ccd_session__start_session'
 /** The one in plugin.json. A mod can't read its own manifest, so test_night_mode.py checks that both are the same. */
-export const VERSION = '1.3.1'
+export const VERSION = '1.3.2'
 export const OPENING = 'Night mode is on until'
 export const TIME_ERROR = 'Type the Time as 13:00'
 export const DATE_ERROR = 'New Date. Press Start Again'

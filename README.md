@@ -264,15 +264,14 @@ The chat carries on with its other work.
 The bar above the message box shows it in the desktop app, the terminal and VS Code.
 
 1. Press **Set Up**, type the time you are back or press **No End** and switch on what the chat may do alone.
-2. Press **Show Text** to read what goes out. The night text is one line and your yes for what it names until the end (rule 13). Below it stand the rules that night mode itself gives Claude. They only limit.
-3. Press **Start**. That sends the text for you. While Claude is answering it waits for the end of that answer. In a new chat it goes out with your first message, so Claude knows the task.
-4. Press **Edit** to change a night that runs. It opens the same settings. **Save** sends the new text and the old one ends with it. **Cancel** changes nothing.
+2. Press **Start**. That sends the night text for you: one line in the chat, your yes for what the switches name until the end (rule 13). Night mode gives Claude its rules beside it. They only limit. While Claude is answering it waits for the end of that answer. In a new chat it goes out with your first message, so Claude knows the task.
+3. Press **Edit** to change a night that runs. It opens the same settings. **Save** sends the new text and the old one ends with it. **Cancel** changes nothing.
 
 `/night 13:00`, `/night on` for no end and `/night off` do the same as **Start** and **Stop**. While a night runs the first two change it.
 A night started this way takes the switches you used last.
 
 - **What it can't approve:** deletes and [ACTUAL] data have no switch. No question gets a yes.
-- **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night or to a chat that this one starts. Claude then merges only this chat's own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
+- **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night, to a chat that this one starts or to a copy of the chat. Claude then merges only this chat's own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
 - **The version** stands in the bar, such as v1.3.0.
 - **Only your own press sends the text:** where Claude Code doesn't take it, the text goes into the message box or stands in the bar with **Copy**. Then nothing is approved before you send it yourself.
 - **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete. **Save** ends it in the other chats too, since their text would be the old one.
