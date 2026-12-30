@@ -33,10 +33,11 @@ REMOVED = []
 RECORD = "handbook-installed.txt"  # the commit install.py last ran at, which hooks/handbook_check.py compares with the folder, then the files it put here
 BACKUP = "settings.before-Handbook.json"
 OLDEST_PYTHON = (3, 11)  # the oldest one the hooks are tested on, as the README says
-# The Claude CLI and the two plugins every chat expects (rule 31a), by the makers' own commands. Step 7 of both READMEs shows them too.
+# The Claude CLI and the two plugins every chat expects (rule 31a), from the makers' own lists. Step 7 of both READMEs shows the commands too.
 ADD_CLI = "irm https://claude.ai/install.ps1 | iex"
-ADD_PLUGINS = {"superpowers": "claude plugin install superpowers --marketplace anthropics/claude-plugins-official",
+ADD_PLUGINS = {"superpowers": "claude plugin install superpowers --marketplace obra/superpowers-marketplace",
                "ui-ux-pro-max": "claude plugin install ui-ux-pro-max --marketplace nextlevelbuilder/ui-ux-pro-max-skill"}
+MAKERS = {"superpowers": "superpowers-marketplace", "ui-ux-pro-max": "ui-ux-pro-max-skill"}  # what Claude Code calls those lists
 PERSONAL = """{imports}
 
 # Personal preferences
@@ -351,21 +352,43 @@ def signed_by_anthropic(exe, run=subprocess.run):
 
 
 def plugins_there(claude, run=subprocess.run):
-    """The names of the plugins this person has in every project, or None when Claude Code can't say. Those synced from a Claude account count,
-    and so does one that they switched off themselves."""
+    """The plugins this person has in every project, each id with what Claude Code says of it, or None when it can't say. Those synced from a
+    Claude account count, and so does one that they switched off themselves."""
     try:
         rows = json.loads(run([claude, "plugin", "list", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=60).stdout)
-        return {row["id"].split("@")[0] for row in rows if row.get("scope") not in ("project", "local")}  # those are for one project only
+        return {row["id"]: row for row in rows if row["id"].split("@") and row.get("scope") not in ("project", "local")}  # those are for one project only
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired):
         return None
 
 
+def newest(claude, name, run=subprocess.run):
+    """The version of this plugin in its maker's list, fetched just now, or None when that can't be read."""
+    try:
+        # no pipes: with them the time limit would still wait for a git that hangs behind Claude Code
+        if run([claude, "plugin", "marketplace", "update", MAKERS[name]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode:
+            return None
+        lists = json.loads(run([claude, "plugin", "marketplace", "list", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=60).stdout)
+        folder = next(row["installLocation"] for row in lists if row["name"] == MAKERS[name])
+        rows = json.loads(Path(folder, ".claude-plugin", "marketplace.json").read_text("utf-8"))["plugins"]
+        return next(row["version"] for row in rows if row["name"] == name)
+    except (OSError, ValueError, TypeError, KeyError, StopIteration, RecursionError, subprocess.TimeoutExpired):
+        return None
+
+
+def numbers(version):
+    """7.10.0 as [7, 10, 0, 0], so it comes after 7.9.0 and is the same as 7.10. Nothing for anything else, which then is never shown or compared."""
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){0,3}", version):
+        return []
+    return [*map(int, version.split(".")), 0, 0, 0][:4]
+
+
 def add_tools(ask=input, which=shutil.which, run=subprocess.run, home=None):
-    """Offers the Claude CLI and the plugins that aren't here yet. Each is installed only after a yes to its exact command (rule 68). Returns the
-    commands still to run by hand. None of this can make the Handbook's own install fail."""
-    def agreed(what, command):
+    """Offers the Claude CLI and the plugins that aren't here yet, and a newer version of a plugin from its maker's list, since Claude Code
+    doesn't update those by itself. Each runs only after a yes to its exact command (rule 68). Returns the commands still to run by hand.
+    None of this can make the Handbook's own install fail."""
+    def agreed(what, command, verb="Install"):
         try:
-            return ask(f"{what} isn't on this laptop. This installs it:\n  {command}\nInstall it now? [y/N] ").strip().lower() in ("y", "yes")
+            return ask(f"{what} This {verb.lower()}s it:\n  {command}\n{verb} it now? [y/N] ").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):  # nobody is there, such as when Claude runs this, or they pressed Ctrl+C
             print()
             return False
@@ -379,7 +402,7 @@ def add_tools(ask=input, which=shutil.which, run=subprocess.run, home=None):
     own = (home or Path.home()) / ".local" / "bin" / "claude.exe"  # where Anthropic's installer puts it, without adding that folder to PATH
     claude = which("claude") or (str(own) if own.exists() else None)
     if claude is None:
-        if not agreed("The Claude CLI", ADD_CLI):
+        if not agreed("The Claude CLI isn't on this laptop.", ADD_CLI):
             return everything
         if not works(lambda: powershell(ADD_CLI, run)) or not own.exists():
             print("The Claude CLI wasn't installed. Any error it gave stands above.")
@@ -399,9 +422,22 @@ def add_tools(ask=input, which=shutil.which, run=subprocess.run, home=None):
         return list(ADD_PLUGINS.values())
     left = []
     for name, command in ADD_PLUGINS.items():
-        if name in there:
+        if name in {plugin.split("@")[0] for plugin in there}:
+            made = f"{name}@{MAKERS[name]}"
+            has = there.get(made, {})
+            if has.get("scope") != "user" or has.get("enabled") is False:
+                continue  # synced from a Claude account, from Anthropic's list, set by a company or switched off: not ours to update
+            new, command = newest(claude, name, run), f"claude plugin update {made} --scope user"
+            if not numbers(new):
+                print(f"install.py couldn't check for a newer version of the plugin {name}. That is no problem now. The next run tries again.")
+            elif [] < numbers(has.get("version")) < numbers(new):
+                if not agreed(f"The plugin {name} can go from {has['version']} to {new}.", command, "Update"):
+                    left.append(command)
+                elif not works(lambda: run([claude, *command.split()[1:]])):
+                    print(f"The plugin {name} wasn't updated. Any error it gave stands above.")
+                    left.append(command)
             continue
-        if not agreed(f"The plugin {name}", command):
+        if not agreed(f"The plugin {name} isn't on this laptop.", command):
             left.append(command)
         elif not works(lambda: run([claude, *command.split()[1:]])):
             print(f"The plugin {name} wasn't installed. Any error it gave stands above. An old Claude CLI can be the reason: run claude update.")
@@ -417,7 +453,7 @@ def by_hand(left):
 def next_steps(left=(ADD_CLI, *ADD_PLUGINS.values())):
     """The README's laptop steps that only the person can do, printed after the first install. Step 7 only names what is left of it.
     Reprint: python install.py --next-steps"""
-    plugins = ("- step 7: add the Superpowers and UI/UX Pro Max plugins and the Claude CLI they install with. Skip what you have. In PowerShell:"
+    plugins = ("- step 7: add or update the Superpowers and UI/UX Pro Max plugins and the Claude CLI they install with, in PowerShell:"
                f"{by_hand(left)}\n") if left else ""
     return ("Still to do yourself, from the README's Set Up a Laptop section:\n"
             "- step 6: put your name and role in the Me: line of ~/.claude/CLAUDE.md, or add that line\n"
@@ -463,5 +499,5 @@ if __name__ == "__main__":
     if first:  # also when the import line is still to add, since a rerun doesn't list them
         print(next_steps(left))
     elif left:
-        print(f"Still to add, in PowerShell (step 7 of the README):{by_hand(left)}")
+        print(f"Still to add or update, in PowerShell (step 7 of the README):{by_hand(left)}")
     raise SystemExit(0 if done else 1)

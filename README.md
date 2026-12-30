@@ -137,6 +137,7 @@ Nothing of yours is lost:
 
 On Windows it then looks for the Claude CLI and the two plugins of step 7. For each one that is missing it shows the command and asks before it runs it.
 Only `y` or `yes` installs something. After a no it lists the command and the Handbook still counts as installed.
+At each later run it also looks for a newer version of those two plugins and asks before it updates one (see step 7).
 It doesn't add connectors or auto mode. The first run lists what is left of steps 6 to 9, and `python install.py --next-steps` lists them all again.
 Your personal `~/.claude/CLAUDE.md` then starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
 Ordinary Claude chats don't read it.
@@ -179,7 +180,7 @@ If a new terminal doesn't know the command `claude`, run this once and open anot
 Then add the plugins:
 
 ```powershell
-claude plugin install superpowers --marketplace anthropics/claude-plugins-official
+claude plugin install superpowers --marketplace obra/superpowers-marketplace
 ```
 
 ```powershell
@@ -187,6 +188,8 @@ claude plugin install ui-ux-pro-max --marketplace nextlevelbuilder/ui-ux-pro-max
 ```
 
 They work in the terminal, the desktop app's Code tab and VS Code. Start a new chat to load them.
+Both come from their makers' own lists, so you get the newest version. Claude Code doesn't update those by itself, so `install.py` asks when there is a newer one.
+It leaves other copies alone. Superpowers from Anthropic's list updates itself. One synced from your Claude account is updated in the app: open **Customize > Plugins** and use the update option in its marketplace's menu.
 If you don't want them, change rule 31a and take them out of `ADD_PLUGINS` in `install.py` in your copy.
 
 ### 8. Connect Google Drive
@@ -297,7 +300,7 @@ A night started this way takes the switches you used last.
 - **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete. **Save** ends it in the other chats too, since their text would be the old one.
 - **Auto mode only:** it starts when Auto is chosen below the message box. It changes no settings. What auto mode decides by itself goes on as by day.
 - **In the morning:** the amber **Skipped** opens the list of what got a no. **×** removes a line, **Clear All** removes them all and **Undo** brings them back until your next message.
-- **New chats at night:** with **Start Next Chats** on auto mode's own check decides on each start, as by day. If it becomes a question that nobody answers within half a minute, it gets a no.
+- **New chats at night:** with **Start Next Chats** on auto mode's own check decides on each start, as by day. If it becomes a question that nobody answers within half a minute, it gets a no. The desktop app itself starts one only while Claude works on a message of your own. It refuses in a turn that **Start** or a finished background job opened. So send what comes next yourself after **Start**. A start after a long job can still wait until the morning.
 - **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. Night mode lasts through a restart. `/clear` ends it.
 - **The figures:** what this chat and its last turn would cost at Anthropic's list price. That is an estimate and not a bill. The 5-hour limit of your plan stands beside it and turns amber at 80%, since that limit can still stop a chat at night.
 - **On your phone:** the bar doesn't show there. `/night` is untested there, so start it on the laptop.

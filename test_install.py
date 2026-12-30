@@ -521,6 +521,7 @@ assert steps.index("step 6") < steps.index("step 7") < steps.index("step 8") < s
 assert ADD_CLI in steps and all(command in steps for command in ADD_PLUGINS.values()), steps
 assert "step 7" not in next_steps([]) and "step 6" in next_steps([]) and "step 8" in next_steps([])  # nothing is missing
 only = next_steps([ADD_PLUGINS["superpowers"]])
+assert "add or update" in only  # a declined update is listed there too
 assert ADD_PLUGINS["superpowers"] in only and ADD_CLI not in only and ADD_PLUGINS["ui-ux-pro-max"] not in only, only
 # Here: README.md and public/README.md. In the public copy the public one is README.md and there is no public/ folder.
 readmes = [p.read_text("utf-8") for p in (HERE / "README.md", HERE / "public" / "README.md") if p.exists()]
@@ -531,8 +532,9 @@ assert all(command in text for text in readmes for command in (ADD_CLI, *ADD_PLU
 
 # The offers of the Claude CLI and the plugins. A stand-in laptop plays Claude Code and PowerShell, so nothing is downloaded or installed here.
 class Laptop:
-    def __init__(self, home, cli=True, plugins=(), fails=(), signature="Valid", on_path=True, listed=None):
+    def __init__(self, home, cli=True, plugins=(), fails=(), signature="Valid", on_path=True, listed=None, newest="7.1.0"):
         self.home, self.plugins, self.fails, self.signature, self.on_path, self.listed = home, list(plugins), fails, signature, on_path, listed
+        self.newest, self.refreshed = newest, []
         self.ran, self.asked, self.cli = [], [], home / ".local" / "bin" / "claude.exe"
         if cli:
             write(home, ".local/bin/claude.exe", "")
@@ -550,8 +552,22 @@ class Laptop:
             assert options["env"]["CLAUDE_EXE"] == str(self.cli)
             done.stdout = self.signature + "\nCN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", C=US\n"
         elif command[1:3] == ["plugin", "list"]:
-            rows = [{"id": name, "scope": scope} for name, scope in self.plugins]
+            rows = [{"id": name, "scope": scope, "version": (more or ["7.1.0"])[0], "enabled": "off" not in more} for name, scope, *more in self.plugins]
             done.stdout = json.dumps(rows) if self.listed is None else self.listed
+        elif command[1:4] == ["plugin", "marketplace", "update"]:
+            self.refreshed.append(command[4])
+            if "slow" in self.fails:
+                raise subprocess.TimeoutExpired(command, 60)
+            done.returncode = int("refresh" in self.fails)
+            write(self.home, f"lists/{command[4]}/.claude-plugin/marketplace.json",
+                  self.newest if str(self.newest).startswith("[[") else json.dumps(
+                      {"plugins": [{"name": "other", "version": "99.0"}, *({"name": name, "version": self.newest} for name in ADD_PLUGINS)]}))
+        elif command[1:4] == ["plugin", "marketplace", "list"]:
+            done.stdout = json.dumps([{"name": name, "installLocation": str(self.home / "lists" / name)} for name in ("other", *self.refreshed)])
+        elif command[1:3] == ["plugin", "update"]:
+            assert command[4:] == ["--scope", "user"] and f"  claude {' '.join(command[1:])}\n" in self.asked[-1], command
+            self.ran.append(f"update {command[3]}")
+            done.returncode = int("update" in self.fails)
         else:
             name = "cli" if command[-1] == ADD_CLI else command[3]
             assert name == "cli" or command == [str(self.cli), *ADD_PLUGINS[name].split()[1:]], command
@@ -593,16 +609,54 @@ for case, laptop, answer, ran, asked, left in (
         ("a plugin fails: the other is still offered", dict(fails=("superpowers",)), "y", ["superpowers", "ui-ux-pro-max"], 2, [SP]),
         ("not signed by Anthropic: it is never started", dict(cli=False, signature="HashMismatch"), "y", ["cli"], 1, [ADD_CLI, SP, UX]),
         ("the list can't be read: nothing is guessed", dict(listed="Error"), "y", [], 0, [SP, UX]),
-        ("the list has another shape", dict(listed='{"plugins": 1}'), "y", [], 0, [SP, UX])):
+        ("the list has another shape", dict(listed='{"plugins": 1}'), "y", [], 0, [SP, UX]),
+        ("a plugin without a name", dict(listed='[{"id": 5}]'), "y", [], 0, [SP, UX])):
     with tempfile.TemporaryDirectory() as tmp:
         pc = Laptop(Path(tmp), **laptop)
         got, said = pc.offer(answer)
         assert (pc.ran, len(pc.asked), got) == (ran, asked, left), (case, pc.ran, pc.asked, got)
         if laptop.get("signature"):
             assert "can't confirm that Anthropic signed" in said and str(pc.cli) in said, said
-        for text in pc.asked:  # each question shows the exact command that a yes runs, and no other
+        for text in [text for text in pc.asked if "Update it" not in text]:  # each question shows the exact command that a yes runs, and no other
             name = next((name for name in ADD_PLUGINS if f"The plugin {name} " in text), "cli")
             assert [c for c in (ADD_CLI, SP, UX) if c in text] == [ADD_PLUGINS.get(name, ADD_CLI)] and "[y/N]" in text, text
+# A plugin from its maker's list doesn't update itself, so a newer version is offered. Every other copy is left alone.
+MADE, UI = "superpowers@superpowers-marketplace", "ui-ux-pro-max@ui-ux-pro-max-skill"
+UP = f"claude plugin update {MADE} --scope user"
+for case, plugins, laptop, answer, ran, asked, left in (
+        ("a newer one", [(MADE, "user", "7.0.2")], {}, "y", [f"update {MADE}"], 1, []),
+        ("numbers and not letters are compared", [(MADE, "user", "7.9.0")], dict(newest="7.10.0"), "y", [f"update {MADE}"], 1, []),
+        ("both", [(MADE, "user", "7.0.2"), (UI, "user", "2.15.0")], {}, "y", [f"update {MADE}", f"update {UI}"], 2, []),
+        ("a no", [(MADE, "user", "7.0.2")], {}, "n", [], 1, [UP]),
+        ("nobody is there", [(MADE, "user", "7.0.2")], {}, EOFError, [], 1, [UP]),
+        ("the update fails", [(MADE, "user", "7.0.2")], dict(fails=("update",)), "y", [f"update {MADE}"], 1, [UP]),
+        ("the newest already", [(MADE, "user", "7.1.0")], {}, "y", [], 0, []),
+        ("never back to an older one", [(MADE, "user", "7.2.0")], {}, "y", [], 0, []),
+        ("synced from a Claude account", [("superpowers@synced", "synced", "6.3.0")], {}, "y", [], 0, []),
+        ("from Anthropic's list, which updates itself", [("superpowers@claude-plugins-official", "user", "7.0.2")], {}, "y", [], 0, []),
+        ("switched off by the person", [(MADE, "user", "7.0.2", "off")], {}, "y", [], 0, []),
+        ("set by a company", [(MADE, "managed", "7.0.2")], {}, "y", [], 0, []),
+        ("GitHub can't be reached", [(MADE, "user", "7.0.2")], dict(fails=("refresh",)), "y", [], 0, []),
+        ("GitHub is too slow", [(MADE, "user", "7.0.2")], dict(fails=("slow",)), "y", [], 0, []),
+        ("a version that is no number is never shown", [(MADE, "user", "7.0.2")], dict(newest="8.0.0\nInstall it now?"), "y", [], 0, []),
+        ("a list of another shape", [(MADE, "user", "7.0.2")], dict(newest=None), "y", [], 0, []),
+        ("a number where text belongs", [(MADE, "user", "7.0.2")], dict(newest=8), "y", [], 0, []),
+        ("a list made to break the reader", [(MADE, "user", "7.0.2")], dict(newest="[[" * 200_000), "y", [], 0, []),
+        ("the same version written longer", [(MADE, "user", "7.0")], dict(newest="7.0.0"), "y", [], 0, []),
+        ("an installed version that is no number", [(MADE, "user", "unknown")], {}, "y", [], 0, []),
+        ("an installed version that isn't text", [(MADE, "user", 7)], {}, "y", [], 0, [])):
+    with tempfile.TemporaryDirectory() as tmp:
+        others = [row for row in BOTH if row[0].split("@")[0] not in {name.split("@")[0] for name, *_ in plugins}]
+        pc = Laptop(Path(tmp), plugins=[*plugins, *((name.replace("@ui-ux-pro-max-skill", "@synced"), scope) for name, scope in others)], **laptop)
+        got, said = pc.offer(answer)
+        assert (pc.ran, len(pc.asked), got) == (ran, asked, left), (case, pc.ran, pc.asked, got)
+        if asked:
+            assert UP in pc.asked[0] and f"from {plugins[0][2]} to {pc.newest}" in pc.asked[0] and "Update it now? [y/N]" in pc.asked[0], pc.asked
+        if pc.newest != "7.1.0" and not asked and case != "the same version written longer" or case.startswith("GitHub"):
+            assert "couldn't check" in said and "superpowers" in said and str(pc.newest) not in said, said[:300]
+        assert ("wasn't updated" in said) == (case == "the update fails"), said[:300]
+        if "@synced" in plugins[0][0] or "official" in plugins[0][0]:
+            assert not pc.refreshed, pc.refreshed  # nothing is even looked up for these
 # Anthropic's installer doesn't add its folder to PATH, so a CLI that only its full path finds comes with the line that fixes that.
 with tempfile.TemporaryDirectory() as tmp:
     assert "SetEnvironmentVariable" in Laptop(Path(tmp), plugins=BOTH, on_path=False).offer()[1]
