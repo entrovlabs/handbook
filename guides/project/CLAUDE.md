@@ -11,6 +11,7 @@
 ## Setup
 53. **Setup:** [fill in: repo `<owner>/<repo>`, private or public], in `[fill in: folder]`.
     - Environment: [fill in: such as "own `.venv`, Python 3.13, always `.venv\Scripts\python.exe`"].
+    - Worktree folders (rule 30): [fill in: the git-ignored folders a new worktree needs, such as "link `models/`, install `node_modules/` fresh", or "none"].
     - Database: [fill in: such as "container `<project>-db-1`, Docker Desktop must be running", or "none"].
     - Traps: [fill in: anything that has caught someone out, or "none yet"].
 

@@ -159,7 +159,7 @@ Rules by moment.
 28. **Desktop apps:** ask before opening or quitting any, saying which and why. Starting a project's own stopped container is allowed.
 34a. **Long jobs and waiting:** anything that runs more than about 30 seconds (downloads, installs, embedding, training, inventories, full test suites) runs in a visible Terminal tab, one tab per job, never as a hidden background task. Run large ones one at a time, most important first. Our own scripts show one shared one-line progress bar. Every wait loop has a time limit. Clear leftover background tasks before ending a reply.
 52. Merged into rule 35.
-53. **Setup:** each project's `CLAUDE.md` lists its own setup: repo, folder, environment, database and traps.
+53. **Setup:** each project's `CLAUDE.md` lists its own setup: repo, folder, environment, git-ignored folders a worktree needs (rule 30), database and traps.
 63. **Tool traps on Windows:**
     - **Line endings:** many repo files are CRLF. Check a file's endings before a scripted exact-match edit and keep them, since Bash `sed -i` strips them.
     - **Browser pane:** coordinate clicks on buttons can miss, so check the result or click through the page's script.
@@ -173,7 +173,9 @@ Rules by moment.
 
 ## Building and Checks
 29. **Big redesigns:** built in their own worktree with their own demo data and second-copy ports. Each merges after the design is approved ([DEMO FEAT BRANCH]).
-30. **Linked folders in a worktree:** remove the link only, never its target. Move ignored files out before removing the folder. Removing it needs a yes (rule 67).
+30. **Git-ignored folders in a worktree:** a new worktree starts without them.
+    - **Setting up:** before running anything there, set up the ones the project needs, which its setup lists (rule 53). Link large ones that are only read, such as `models/`. Install packages such as `node_modules/` fresh, since an install through a link changes the main folder's copy. Without them, tests can fail or be skipped in places that look unrelated.
+    - **Removing:** remove a link only, never its target. Move ignored files out before removing the worktree's folder. Removing it needs a yes (rule 67).
 31. **Order of work:** for a major change, brainstorm, spec, plan, then build task by task. Small fixes go straight to tests (rule 4). Build what the task needs and nothing more: reuse what the project already has and add no package for a few lines of code. Write tests first. Rule 43 says what runs when. A bug found in a plan is fixed, tested and reported.
 31a. **Skills:** check them before every task, use each one that fits unasked, and say which. Every session expects Superpowers and UI/UX Pro Max. If one is missing from the session's skill list, say so in the first reply.
 32. Merged into rule 31.
