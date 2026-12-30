@@ -11,7 +11,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `team-settings.md` | Your team's settings: time zone, chat date format, Handbook owner, GitHub account and port numbers. Loaded with `CLAUDE.md` in every chat |
 | `rules/ui.md` | UI rules, loaded only when Claude opens a UI file |
 | `hooks/ask_before_delete.py` | Makes Claude Code ask you before it runs a delete command, a delete tool or a command it can't read (rule 67). The top of the file lists what it can't see |
-| `hooks/handbook_check.py` | Shows which Handbook a chat loaded, says when it is a draft and gives an open chat the rules that changed after a merge. After compacting it tells Claude what to check again |
+| `hooks/handbook_check.py` | Shows which Handbook a chat loaded with its version, says when it is a draft and gives an open chat the rules that changed after a merge. After compacting it tells Claude what to check again |
 | `hooks/repo_status.py` | Tells each chat what is really in git and on GitHub, the chat's own name and the open PRs. Anyone can write the title of a PR from outside your repo, so that one shows only its number |
 | `hooks/notify.py` | Shared helpers and the Windows pop-ups |
 | `skills/night-mode/` | Night mode: the bar above the message box and `/night` (see Night Mode). It runs inside Claude Code, reads no files, starts no programs, uses no network and sends nothing but the night text. `test_night_mode.py` checks it |
@@ -26,6 +26,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `guides/audits.md` | When an audit is due, the 17 checks every project goes through, how to run an audit and what happens after (rule 75) |
 | `guides/collaborations.md` | How Claude works on a project with outside teammates, such as a hackathon or group project. Read only by projects that opt in (rule 73) |
 | `guides/collaborations/` | The README, ROADMAP, `AGENTS.md` and `CLAUDE.md` templates for that project's first commit |
+| `VERSION` | The version of our Handbook that your copy has (see Versions) |
 | `test_*.py` | The tests. Run any with `python test_rules.py` |
 
 ## Set Up a Laptop
@@ -134,7 +135,9 @@ Nothing of yours is lost:
 - **Your settings:** they stay. The one change is that Claude's automatic memory is turned off, since notes go in each project's files (rule 42). An uninstall gives your own setting back.
 - **Your personal `~/.claude/CLAUDE.md`:** it is never changed. If you already have one, `install.py` prints a line for you to add at its top. No chat loads the Handbook until you do.
 
-It doesn't add plugins, connectors or auto mode. The first run lists those steps (6 to 9), and `python install.py --next-steps` lists them again.
+On Windows it then looks for the Claude CLI and the two plugins of step 7. For each one that is missing it shows the command and asks before it runs it.
+Only `y` or `yes` installs something. After a no it lists the command and the Handbook still counts as installed.
+It doesn't add connectors or auto mode. The first run lists what is left of steps 6 to 9, and `python install.py --next-steps` lists them all again.
 Your personal `~/.claude/CLAUDE.md` then starts with an import of this clone's `CLAUDE.md`, so the Handbook loads in every Claude Code chat (the desktop app's Code tab, the CLI and the IDE extensions).
 Ordinary Claude chats don't read it.
 Keep the clone where it is: if it moves, the import breaks and the hook warns you.
@@ -158,16 +161,33 @@ Emails and covers then sign as you and Claude finds the document check tools:
 Your own preferences, such as how you like explanations, go in this file too.
 
 ### 7. Add the Plugins
-Install the Superpowers and UI/UX Pro Max plugins (rule 31a).
-Superpowers is in Claude's plugin directory. Both can also be added in Claude Code from their GitHub repos, then installed from the `/plugin` menu:
+`install.py` offers these in step 4 and skips what you already have, so this step is for what you said no to or what failed.
+Every chat expects the Superpowers and UI/UX Pro Max plugins (rule 31a) and says so in its first reply if one is missing.
+They install with the Claude CLI, Claude Code's own command for the terminal. The desktop app doesn't add that command.
+Run this in PowerShell. It is Anthropic's own installer, checks its download and keeps the CLI up to date by itself:
 
-```text
-/plugin marketplace add obra/superpowers
-/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+```powershell
+irm https://claude.ai/install.ps1 | iex
 ```
 
-Every chat expects them and says so in its first reply if one is missing.
-If you don't want them, change rule 31a in your copy.
+If a new terminal doesn't know the command `claude`, run this once and open another one:
+
+```powershell
+[Environment]::SetEnvironmentVariable('PATH', [Environment]::GetEnvironmentVariable('PATH', 'User') + ";$env:USERPROFILE\.local\bin", 'User')
+```
+
+Then add the plugins:
+
+```powershell
+claude plugin install superpowers --marketplace anthropics/claude-plugins-official
+```
+
+```powershell
+claude plugin install ui-ux-pro-max --marketplace nextlevelbuilder/ui-ux-pro-max-skill
+```
+
+They work in the terminal, the desktop app's Code tab and VS Code. Start a new chat to load them.
+If you don't want them, change rule 31a and take them out of `ADD_PLUGINS` in `install.py` in your copy.
 
 ### 8. Connect Google Drive
 Skip this if your team doesn't use Drive.
@@ -272,11 +292,12 @@ A night started this way takes the switches you used last.
 
 - **What it can't approve:** deletes and [ACTUAL] data have no switch. No question gets a yes.
 - **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night, to a chat that this one starts or to a copy of the chat. Claude then merges only this chat's own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
-- **The version** stands in the bar, such as v1.3.0.
+- **The version** stands in the bar, such as v1.3.0. It is night mode's own number and not the Handbook's.
 - **Only your own press sends the text:** where Claude Code doesn't take it, the text goes into the message box or stands in the bar with **Copy**. Then nothing is approved before you send it yourself.
 - **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete. **Save** ends it in the other chats too, since their text would be the old one.
 - **Auto mode only:** it starts when Auto is chosen below the message box. It changes no settings. What auto mode decides by itself goes on as by day.
 - **In the morning:** the amber **Skipped** opens the list of what got a no. **×** removes a line, **Clear All** removes them all and **Undo** brings them back until your next message.
+- **New chats at night:** with **Start Next Chats** on auto mode's own check decides on each start, as by day. If it becomes a question that nobody answers within half a minute, it gets a no.
 - **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. Night mode lasts through a restart. `/clear` ends it.
 - **The figures:** what this chat and its last turn would cost at Anthropic's list price. That is an estimate and not a bill. The 5-hour limit of your plan stands beside it and turns amber at 80%, since that limit can still stop a chat at night.
 - **On your phone:** the bar doesn't show there. `/night` is untested there, so start it on the laptop.
@@ -317,6 +338,11 @@ At each chat's first message the hook asks GitHub through `gh` whether our repo 
 If one has, the hook says which to pull. That way a rule a teammate merged reaches every laptop.
 If `gh` is missing or signed out, it says so instead of staying quiet.
 It stays quiet while the Handbook folder is on another branch or has uncommitted edits, so it never interrupts your own rule changes.
+
+### Versions
+Each chat's first message shows the number your copy has, such as `Handbook: v1.4.0 (1a1fa05) on main`. The code beside it is git's name for your exact commit, your own changes included.
+The first part of the number goes up when an update needs more from you than a pull and `python install.py`. The second goes up for a new or changed rule, guide or hook and the third for a fix or clearer wording.
+Numbers can skip, since we don't publish every version. Leave `VERSION` as it is in your copy, so it keeps saying which of ours you have.
 
 ### Stop Getting Updates
 To keep your copy as it is and never take our changes again, remove the link to our repo:

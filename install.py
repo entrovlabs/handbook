@@ -2,7 +2,7 @@
 
 Run: python install.py
 Copies the rule, guide, hook and night mode files into ~/.claude, adds the hook and memory settings, takes out the files and settings that the Handbook
-dropped since the last run, turns on git's fetch.prune (rule 70), and makes sure the personal ~/.claude/CLAUDE.md imports the Handbook. It never
+dropped since the last run, turns on git's fetch.prune (rule 70), offers the Claude CLI and the plugins of rule 31a, and makes sure the personal ~/.claude/CLAUDE.md imports the Handbook. It never
 writes over a person's own files: any that has one of our names moves to a dated folder first, and a personal CLAUDE.md without the import gets
 a line to add, never a change.
 To stop using the Handbook: python install.py --uninstall"""
@@ -33,6 +33,10 @@ REMOVED = []
 RECORD = "handbook-installed.txt"  # the commit install.py last ran at, which hooks/handbook_check.py compares with the folder, then the files it put here
 BACKUP = "settings.before-Handbook.json"
 OLDEST_PYTHON = (3, 11)  # the oldest one the hooks are tested on, as the README says
+# The Claude CLI and the two plugins every chat expects (rule 31a), by the makers' own commands. Step 7 of both READMEs shows them too.
+ADD_CLI = "irm https://claude.ai/install.ps1 | iex"
+ADD_PLUGINS = {"superpowers": "claude plugin install superpowers --marketplace anthropics/claude-plugins-official",
+               "ui-ux-pro-max": "claude plugin install ui-ux-pro-max --marketplace nextlevelbuilder/ui-ux-pro-max-skill"}
 PERSONAL = """{imports}
 
 # Personal preferences
@@ -329,11 +333,95 @@ def prune_on_fetch():
     subprocess.run(["git", "config", "--global", "fetch.prune", "true"], check=True)
 
 
-def next_steps():
-    """The README's laptop steps that only the person can do, printed after the first install. Reprint: python install.py --next-steps"""
+def powershell(command, run=subprocess.run, exe="", **options):
+    """Runs this in Windows PowerShell. PowerShell 7's module folders would break it there, so they stay out. The path of a program goes in as a
+    variable, so nothing in it is read as a command."""
+    env = {**{k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}, "CLAUDE_EXE": str(exe)}
+    return run(["powershell", "-NoProfile", "-Command", command], env=env, **options)
+
+
+def signed_by_anthropic(exe, run=subprocess.run):
+    """True when Windows finds Anthropic's signature on this program and the program unchanged since."""
+    look = "$s = Get-AuthenticodeSignature -LiteralPath $env:CLAUDE_EXE; $s.Status; $s.SignerCertificate.Subject"
+    try:
+        said = powershell(look, run, exe, capture_output=True, text=True, errors="replace").stdout.splitlines()
+    except OSError:  # no PowerShell, so nothing is confirmed
+        return False
+    return said[:1] == ["Valid"] and 'O="Anthropic, PBC"' in "".join(said[1:2])
+
+
+def plugins_there(claude, run=subprocess.run):
+    """The names of the plugins this person has in every project, or None when Claude Code can't say. Those synced from a Claude account count,
+    and so does one that they switched off themselves."""
+    try:
+        rows = json.loads(run([claude, "plugin", "list", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=60).stdout)
+        return {row["id"].split("@")[0] for row in rows if row.get("scope") not in ("project", "local")}  # those are for one project only
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired):
+        return None
+
+
+def add_tools(ask=input, which=shutil.which, run=subprocess.run, home=None):
+    """Offers the Claude CLI and the plugins that aren't here yet. Each is installed only after a yes to its exact command (rule 68). Returns the
+    commands still to run by hand. None of this can make the Handbook's own install fail."""
+    def agreed(what, command):
+        try:
+            return ask(f"{what} isn't on this laptop. This installs it:\n  {command}\nInstall it now? [y/N] ").strip().lower() in ("y", "yes")
+        except (EOFError, KeyboardInterrupt):  # nobody is there, such as when Claude runs this, or they pressed Ctrl+C
+            print()
+            return False
+
+    def works(start):
+        with contextlib.suppress(OSError):  # such as no PowerShell
+            return start().returncode == 0
+        return False
+
+    everything = [ADD_CLI, *ADD_PLUGINS.values()]
+    own = (home or Path.home()) / ".local" / "bin" / "claude.exe"  # where Anthropic's installer puts it, without adding that folder to PATH
+    claude = which("claude") or (str(own) if own.exists() else None)
+    if claude is None:
+        if not agreed("The Claude CLI", ADD_CLI):
+            return everything
+        if not works(lambda: powershell(ADD_CLI, run)) or not own.exists():
+            print("The Claude CLI wasn't installed. Any error it gave stands above.")
+            return everything
+        claude = str(own)
+    # at every run, or a rerun would start one that failed this. npm's claude.cmd is a script, which nobody signs
+    if claude.lower().endswith(".exe") and not signed_by_anthropic(claude, run):
+        print(f"Windows can't confirm that Anthropic signed {claude}, so it wasn't used. Don't start it. Ask the Handbook's owner first.")
+        return everything
+    if which("claude") is None:
+        print("If a new terminal doesn't know the command claude, run this once in PowerShell, then open another one:\n"
+              "  [Environment]::SetEnvironmentVariable('PATH', [Environment]::GetEnvironmentVariable('PATH', 'User') + "
+              "\";$env:USERPROFILE\\.local\\bin\", 'User')")
+    there = plugins_there(claude, run)
+    if there is None:
+        print("The Claude CLI couldn't list its plugins, so nothing was added. It may be too old: run claude update, then this again.")
+        return list(ADD_PLUGINS.values())
+    left = []
+    for name, command in ADD_PLUGINS.items():
+        if name in there:
+            continue
+        if not agreed(f"The plugin {name}", command):
+            left.append(command)
+        elif not works(lambda: run([claude, *command.split()[1:]])):
+            print(f"The plugin {name} wasn't installed. Any error it gave stands above. An old Claude CLI can be the reason: run claude update.")
+            left.append(command)
+    return left
+
+
+def by_hand(left):
+    """The commands still to run, one per line. The plugins need the CLI, so its line comes first."""
+    return "".join(f"\n    {command}" for command in left)
+
+
+def next_steps(left=(ADD_CLI, *ADD_PLUGINS.values())):
+    """The README's laptop steps that only the person can do, printed after the first install. Step 7 only names what is left of it.
+    Reprint: python install.py --next-steps"""
+    plugins = ("- step 7: add the Superpowers and UI/UX Pro Max plugins and the Claude CLI they install with. Skip what you have. In PowerShell:"
+               f"{by_hand(left)}\n") if left else ""
     return ("Still to do yourself, from the README's Set Up a Laptop section:\n"
             "- step 6: put your name and role in the Me: line of ~/.claude/CLAUDE.md, or add that line\n"
-            "- step 7: add the Superpowers and UI/UX Pro Max plugins in Claude\n"
+            f"{plugins}"
             "- step 8: add the Google Drive connector in the Claude app\n"
             "- step 9: run /auto-mode-setup in Claude Code and give it the facts the README lists\n"
             "Then start a new chat. To see this list again: python install.py --next-steps")
@@ -371,6 +459,9 @@ if __name__ == "__main__":
     prune_on_fetch()
     if os.name == "nt":
         print(popup_help(first or args.test_popup))
+    left = add_tools() if os.name == "nt" else [*ADD_PLUGINS.values()]  # ADD_CLI is for Windows PowerShell
     if first:  # also when the import line is still to add, since a rerun doesn't list them
-        print(next_steps())
+        print(next_steps(left))
+    elif left:
+        print(f"Still to add, in PowerShell (step 7 of the README):{by_hand(left)}")
     raise SystemExit(0 if done else 1)

@@ -20,6 +20,7 @@ HOME = Path(__file__).resolve().parent.parent  # installed at ~/.claude/hooks/
 STATE = Path(tempfile.gettempdir()) / "claude-handbook-check"
 INSTALLED = ("install.py", "settings.json", "hooks", "rules", "guides", "skills", "brand", "team.md")  # what install.py copies or reads
 SETTINGS = "team-settings.md"  # beside the Handbook's CLAUDE.md, which imports it
+VERSION = "VERSION"  # beside it too: the Handbook's number, such as 1.4.0
 MOST = 8000  # characters of changed rules to hand over
 LIMIT = 10000  # characters Claude Code passes on from one hook: anything longer becomes a file the chat isn't told to read
 
@@ -63,20 +64,29 @@ def no_answer(book, found):
     return found is None and any((folder / ".git").exists() for folder in book.parents)
 
 
-def version(found):
-    """The in-chat version from parts()."""
-    if found is None:
-        return "no git info"
-    commit, branch, edited = found
-    return f"{commit} on {branch}" + (" + uncommitted edits" if edited else "")
+def number(book):
+    """Such as "v1.4.0", or nothing when VERSION is missing or holds anything else."""
+    try:
+        said = (book.parent / VERSION).read_text("utf-8-sig").strip()
+    except (OSError, ValueError):  # ValueError: not in UTF-8
+        return ""
+    return f"v{said}" if re.fullmatch(r"\d+\.\d+\.\d+", said) else ""
 
 
-def loaded_issue(found):
-    """The pop-up's issue from parts()."""
+def version(book, found):
+    """The in-chat version from number() and parts(). The commit stays, since it names the exact copy when someone forgot to raise the number."""
+    named = number(book)
     if found is None:
-        return "Handbook Loaded"
+        return f"{named} (no git info)" if named else "no git info"
     commit, branch, edited = found
-    return f"Handbook Loaded ({commit}, {branch}" + (", Edited)" if edited else ")")
+    return (f"{named} ({commit})" if named else commit) + f" on {branch}" + (" + uncommitted edits" if edited else "")
+
+
+def loaded_issue(book, found):
+    """The pop-up's issue from number() and parts()."""
+    commit, branch, edited = found or ("", "", False)
+    said = ", ".join(filter(None, (number(book), commit, branch, "Edited" if edited else "")))
+    return "Handbook Loaded" + (f" ({said})" if said else "")
 
 
 def blocks(text):
@@ -152,14 +162,14 @@ def handbook_note(home, root, session, state, event):
             return None  # someone's unapproved edit: this chat keeps the rules it loaded until it's merged
         said, rules = update(before.read_text("utf-8"), raw.decode("utf-8")) if before.exists() else ("", None)
         if rules is None or len(rules) > MOST:
-            return (f"Handbook warning: changed since this chat started (now {version(found)}), so this chat has old rules. "
+            return (f"Handbook warning: changed since this chat started (now {version(book, found)}), so this chat has old rules. "
                     "Fix: restart the chat. Asking it to re-read the Handbook also works, but this warning stays until a restart.",
                     "Handbook Changed Since Chat Start", "Restart This Chat")
         seen.write_text(f"{digest} shown", "utf-8")
         if not said:
             return None
         upto = top_rule(raw.decode("utf-8"))
-        return (f"Handbook updated (now {version(found)}). {said} This chat now has every rule{upto}, no restart needed.\n"
+        return (f"Handbook updated (now {version(book, found)}). {said} This chat now has every rule{upto}, no restart needed.\n"
                 f"These replace the same rules loaded earlier, and the rest of the Handbook is unchanged:\n{rules}",
                 f"Handbook Updated ({title_case(said)})", f"This Chat Now Has Every Rule{upto}")
     if shown:
@@ -172,10 +182,10 @@ def handbook_note(home, root, session, state, event):
         book.parent, "git", "-c", "diff.autoRefreshIndex=false", "diff", "--numstat", "main", "--", book.name, SETTINGS, late="late")
     draft = differs not in ("", "late")
     notice = (("Handbook warning: this chat loaded draft rules that are not merged. " if draft
-               else "Handbook warning: git can't say whether these rules are merged. " if differs or no_answer(book, found) else "") + f"Handbook: {version(found)}, "
+               else "Handbook warning: git can't say whether these rules are merged. " if differs or no_answer(book, found) else "") + f"Handbook: {version(book, found)}, "
               + (f"every rule{upto}, " if upto else "") + "loaded at chat start" + (" | this project's CLAUDE.md wins where it differs" if own else ""))
     seen.write_text(f"{digest} shown", "utf-8")  # not before git has answered: a check that is stopped by then shows it at the next message
-    return notice, ("Draft " if draft else "") + loaded_issue(found), f"This Chat Has Every Rule{upto}" if upto else None
+    return notice, ("Draft " if draft else "") + loaded_issue(book, found), f"This Chat Has Every Rule{upto}" if upto else None
 
 
 def ui_note(home, session, state, transcript, room):

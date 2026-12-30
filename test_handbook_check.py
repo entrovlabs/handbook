@@ -139,6 +139,31 @@ with tempfile.TemporaryDirectory() as tmp:
     notice, issue, solution = check(session="new")
     assert notice.startswith("Handbook: abc on main, every rule up to 5, loaded at chat start"), notice
     assert (issue, solution) == ("Handbook Loaded (abc, main)", "This Chat Has Every Rule up to 5"), (issue, solution)
+    # with a VERSION file its number comes first and the commit stays beside it, since someone can forget to raise the number
+    (book / "VERSION").write_text("1.4.0\n", "utf-8")
+    notice, issue, _ = check(session="numbered")
+    assert notice.startswith("Handbook: v1.4.0 (abc) on main, every rule up to 5, loaded at chat start"), notice
+    assert issue == "Handbook Loaded (v1.4.0, abc, main)", issue
+    for found, wanted in ((("abc", "main", True), "v1.4.0 (abc) on main + uncommitted edits"), (None, "v1.4.0 (no git info)")):
+        hc.parts = lambda book, found=found: found
+        assert f"Handbook: {wanted}, every rule" in check(session=f"numbered {wanted}")[0], wanted
+    assert check(session="numbered, no git")[1] == "Handbook Loaded (v1.4.0)"
+    # also when the rules change in an open chat, whether it is given them or only warned
+    hc.parts = lambda book: ("abc", "main", False)
+    kept = (book / "CLAUDE.md").read_text("utf-8")
+    write(kept + "6. **More:** f.\n")
+    assert check(session="numbered")[0].startswith("Handbook updated (now v1.4.0 (abc) on main). New: rule 6.")
+    write(kept + "6. **More:** " + "x" * hc.MOST + "\n")
+    assert "changed since this chat started (now v1.4.0 (abc) on main)" in check(session="numbered")[0]
+    write(kept)
+    # saved by Windows PowerShell 5.1 with a byte-order mark it still counts. Anything that isn't a number is left out and never stops the check
+    (book / "VERSION").write_text("1.4.0\n", "utf-8-sig")
+    assert hc.number(book / "CLAUDE.md") == "v1.4.0"
+    for broken in (b"", b"next\n", b"1.4\n", b"1.4.0 beta\n", b"\xff\xfe1\x00"):
+        (book / "VERSION").write_bytes(broken)
+        assert hc.number(book / "CLAUDE.md") == "", broken
+    assert check(session="broken")[0].startswith("Handbook: abc on main, every rule up to 5"), broken
+    (book / "VERSION").unlink()
     hc.parts = real_parts
     # the team settings load with the Handbook, so a changed value is handed over too, on its own
     (book / "team-settings.md").write_text("| Time zone | A | 6 |\n| Port numbers | B | 21 |\n", "utf-8")

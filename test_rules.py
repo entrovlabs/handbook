@@ -9,7 +9,7 @@ HERE = Path(__file__).parent
 BOOK = HERE / "CLAUDE.md"
 SETTINGS = HERE / "team-settings.md"
 SCANNED = [BOOK, SETTINGS, HERE / "README.md", HERE / "team.md", HERE / "TODO.md", *sorted((HERE / "guides").rglob("*.md")),
-           *sorted((HERE / "rules").glob("*.md")), *sorted((HERE / "hooks").glob("*.py")), *sorted((HERE / "public").rglob("*.md"))]
+           HERE / "CHANGELOG.md", *sorted((HERE / "rules").glob("*.md")), *sorted((HERE / "hooks").glob("*.py")), *sorted((HERE / "public").rglob("*.md"))]
 SCANNED = [p for p in SCANNED if p.exists()]  # the public edition has no public/ or TODO.md of its own here
 # Phase plans are a record: they quote old rule text and markers, so only their citations of live rules are checked.
 HISTORY = sorted((HERE / "docs" / "phases").glob("*.md"))
@@ -54,6 +54,15 @@ if "64. **No semicolons:**" in text:
         prose = re.sub(r"^```.*?^```|`[^`\n]*`", "", path.read_text("utf-8"), flags=re.M | re.S)
         slips = [line for line in prose.splitlines() if ";" in line]
         assert not slips, f"{path.relative_to(HERE)} has a semicolon (rule 64): {slips[0]}"
+
+# The number is stored in VERSION only, and the last entry in CHANGELOG.md says what it brought. The public edition has no changelog: its release notes say it.
+number = (HERE / "VERSION").read_text("utf-8").strip()
+assert re.fullmatch(r"\d+\.\d+\.\d+", number), f"VERSION must hold one number such as 1.4.0: {number!r}"
+if (HERE / "CHANGELOG.md").exists():
+    entries = re.findall(r"^## v(\d+)\.(\d+)\.(\d+) \(\d{4}-\d\d-\d\d\)$", (HERE / "CHANGELOG.md").read_text("utf-8"), flags=re.M)
+    assert entries and ".".join(entries[-1]) == number, f"the last entry in CHANGELOG.md must be for VERSION's {number}: {entries[-1:]}"
+    order = [tuple(map(int, entry)) for entry in entries]
+    assert order == sorted(set(order)), f"CHANGELOG.md: each entry goes at the end with a higher number: {entries}"
 
 always = [p for p in sorted((HERE / "rules").glob("*.md")) if not p.read_text("utf-8").startswith("---\npaths:")]
 assert not always, f"these load in every chat; give them a paths: line or move them to guides/: {[p.name for p in always]}"

@@ -12,7 +12,8 @@ import tempfile
 import types
 from pathlib import Path
 
-from install import COPIED, HERE, REMOVED, check_hooks, install, next_steps, not_ready, popup_help, prune_on_fetch, uninstall
+from install import (ADD_CLI, ADD_PLUGINS, COPIED, HERE, REMOVED, add_tools, check_hooks, install, next_steps, not_ready, popup_help, prune_on_fetch,
+                     signed_by_anthropic, uninstall)
 
 IMPORT = "@" + (HERE / "CLAUDE.md").as_posix().replace(" ", "\\ ")
 
@@ -489,7 +490,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def run(*flags, book=HERE, path=path):
         done = subprocess.run([sys.executable, str(book / "install.py"), "--home", str(home), *flags], capture_output=True, text=True, encoding="utf-8",
-                              stdin=subprocess.DEVNULL, env={**os.environ, "PATH": path, "GIT_CONFIG_GLOBAL": str(Path(tmp, "gitconfig"))})
+                              stdin=subprocess.DEVNULL, env={**os.environ, "PATH": path, "GIT_CONFIG_GLOBAL": str(Path(tmp, "gitconfig")),
+                                   "USERPROFILE": tmp, "HOME": tmp})
         return done.returncode, done.stdout + done.stderr
     # what is missing or broken stops it before anything changes, git's own settings included
     with other_book(Path(tmp, "book")):
@@ -500,10 +502,14 @@ with tempfile.TemporaryDirectory() as tmp:
     code, said = run()
     assert "prune = true" in Path(tmp, "gitconfig").read_text("utf-8")
     assert code == 1 and IMPORT in said and "step 6" in said and "step 9" in said, said
+    # nobody there to answer is a no: nothing is installed and each command is listed once
+    assert "Traceback" not in said and all(said.count(command) == 1 for command in ADD_PLUGINS.values()), said
     assert (home / "CLAUDE.md").read_text("utf-8") == "My own rules.\n"
     write(home, "CLAUDE.md", f"{IMPORT}\nMy own rules.\n")
     code, said = run()
     assert code == 0 and "step 6" not in said and "Handbook installed" in said, said
+    if os.name == "nt":  # a later run still offers what is missing, and a no never makes it a failed install
+        assert all(command in said for command in (ADD_CLI, *ADD_PLUGINS.values())), said
     before = files_in(home)
     code, said = run("--uninstall")  # nobody there to answer, such as when Claude runs it: that is a no
     assert code == 1 and "Nothing changed" in said and "Traceback" not in said and files_in(home) == before, said
@@ -512,10 +518,98 @@ steps = next_steps()
 for words in ("step 6", "Me:", "step 7", "the Superpowers and UI/UX Pro Max plugins", "step 8", "Google Drive", "step 9", "/auto-mode-setup"):
     assert words in steps, words
 assert steps.index("step 6") < steps.index("step 7") < steps.index("step 8") < steps.index("step 9")
+assert ADD_CLI in steps and all(command in steps for command in ADD_PLUGINS.values()), steps
+assert "step 7" not in next_steps([]) and "step 6" in next_steps([]) and "step 8" in next_steps([])  # nothing is missing
+only = next_steps([ADD_PLUGINS["superpowers"]])
+assert ADD_PLUGINS["superpowers"] in only and ADD_CLI not in only and ADD_PLUGINS["ui-ux-pro-max"] not in only, only
 # Here: README.md and public/README.md. In the public copy the public one is README.md and there is no public/ folder.
 readmes = [p.read_text("utf-8") for p in (HERE / "README.md", HERE / "public" / "README.md") if p.exists()]
 for n, title in ((6, "Fill In Your Personal File"), (7, "Add the Plugins"), (8, "Connect Google Drive"), (9, "Set Up Auto Mode")):
     assert all(f"### {n}. {title}" in text for text in readmes), title  # the numbers it prints still match both READMEs
+assert all(command in text for text in readmes for command in (ADD_CLI, *ADD_PLUGINS.values()))  # and so do the commands
+
+
+# The offers of the Claude CLI and the plugins. A stand-in laptop plays Claude Code and PowerShell, so nothing is downloaded or installed here.
+class Laptop:
+    def __init__(self, home, cli=True, plugins=(), fails=(), signature="Valid", on_path=True, listed=None):
+        self.home, self.plugins, self.fails, self.signature, self.on_path, self.listed = home, list(plugins), fails, signature, on_path, listed
+        self.ran, self.asked, self.cli = [], [], home / ".local" / "bin" / "claude.exe"
+        if cli:
+            write(home, ".local/bin/claude.exe", "")
+
+    def which(self, name):
+        return name if name == "powershell" else str(self.cli) if self.on_path and self.cli.exists() else None
+
+    def run(self, command, **options):
+        done = types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        if command[0] == "powershell":  # PowerShell 7's module folders break Windows PowerShell
+            assert "PSMODULEPATH" not in {name.upper() for name in options["env"]}, command
+            if "powershell" in self.fails:
+                raise FileNotFoundError("powershell")
+        if "Get-AuthenticodeSignature" in command[-1]:
+            assert options["env"]["CLAUDE_EXE"] == str(self.cli)
+            done.stdout = self.signature + "\nCN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", C=US\n"
+        elif command[1:3] == ["plugin", "list"]:
+            rows = [{"id": name, "scope": scope} for name, scope in self.plugins]
+            done.stdout = json.dumps(rows) if self.listed is None else self.listed
+        else:
+            name = "cli" if command[-1] == ADD_CLI else command[3]
+            assert name == "cli" or command == [str(self.cli), *ADD_PLUGINS[name].split()[1:]], command
+            self.ran.append(name)
+            done.returncode = int(name in self.fails)
+            if name == "cli" and not done.returncode:
+                write(self.home, ".local/bin/claude.exe", "")
+        return done
+
+    def offer(self, answer="y"):
+        """What is left to do by hand and what was printed."""
+        def ask(text):
+            self.asked.append(text)
+            if answer in (EOFError, KeyboardInterrupt):
+                raise answer
+            return answer
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            left = add_tools(ask, self.which, self.run, self.home)
+        return left, out.getvalue()
+
+
+BOTH = [("superpowers@synced", "synced"), ("ui-ux-pro-max@ui-ux-pro-max-skill", "user")]
+SP, UX = ADD_PLUGINS.values()
+for case, laptop, answer, ran, asked, left in (
+        ("all there, also when synced from a Claude account", dict(plugins=BOTH), "y", [], 0, []),
+        ("one is missing", dict(plugins=BOTH[:1]), "y", ["ui-ux-pro-max"], 1, []),
+        ("one that only another project has doesn't count", dict(plugins=[BOTH[0], ("ui-ux-pro-max@x", "project")]), "y", ["ui-ux-pro-max"], 1, []),
+        ("a similar name doesn't count", dict(plugins=[BOTH[1], ("superpowers-lab@x", "user")]), "y", ["superpowers"], 1, []),
+        ("everything is missing", dict(cli=False), "y", ["cli", "superpowers", "ui-ux-pro-max"], 3, []),
+        ("a no", dict(), "n", [], 2, [SP, UX]),
+        ("only Enter is a no", dict(), "", [], 2, [SP, UX]),
+        ("nobody is there", dict(), EOFError, [], 2, [SP, UX]),
+        ("Ctrl+C is a no", dict(), KeyboardInterrupt, [], 2, [SP, UX]),
+        ("anything unclear is a no", dict(), "maybe", [], 2, [SP, UX]),
+        ("PowerShell is missing", dict(cli=False, fails=("powershell",)), "y", [], 1, [ADD_CLI, SP, UX]),
+        ("a rerun doesn't start one that isn't signed either", dict(signature="HashMismatch"), "y", [], 0, [ADD_CLI, SP, UX]),
+        ("no CLI and a no: the plugins need it, so they aren't asked about", dict(cli=False), "n", [], 1, [ADD_CLI, SP, UX]),
+        ("the CLI fails", dict(cli=False, fails=("cli",)), "y", ["cli"], 1, [ADD_CLI, SP, UX]),
+        ("a plugin fails: the other is still offered", dict(fails=("superpowers",)), "y", ["superpowers", "ui-ux-pro-max"], 2, [SP]),
+        ("not signed by Anthropic: it is never started", dict(cli=False, signature="HashMismatch"), "y", ["cli"], 1, [ADD_CLI, SP, UX]),
+        ("the list can't be read: nothing is guessed", dict(listed="Error"), "y", [], 0, [SP, UX]),
+        ("the list has another shape", dict(listed='{"plugins": 1}'), "y", [], 0, [SP, UX])):
+    with tempfile.TemporaryDirectory() as tmp:
+        pc = Laptop(Path(tmp), **laptop)
+        got, said = pc.offer(answer)
+        assert (pc.ran, len(pc.asked), got) == (ran, asked, left), (case, pc.ran, pc.asked, got)
+        if laptop.get("signature"):
+            assert "can't confirm that Anthropic signed" in said and str(pc.cli) in said, said
+        for text in pc.asked:  # each question shows the exact command that a yes runs, and no other
+            name = next((name for name in ADD_PLUGINS if f"The plugin {name} " in text), "cli")
+            assert [c for c in (ADD_CLI, SP, UX) if c in text] == [ADD_PLUGINS.get(name, ADD_CLI)] and "[y/N]" in text, text
+# Anthropic's installer doesn't add its folder to PATH, so a CLI that only its full path finds comes with the line that fixes that.
+with tempfile.TemporaryDirectory() as tmp:
+    assert "SetEnvironmentVariable" in Laptop(Path(tmp), plugins=BOTH, on_path=False).offer()[1]
+    assert Laptop(Path(tmp), plugins=BOTH).offer()[1] == ""
+# The real signature check, on a file nobody signed and on Python, which somebody else did.
+if os.name == "nt":
+    assert not signed_by_anthropic(HERE / "install.py") and not signed_by_anthropic(Path(sys.executable))
 # Rule 71: the test pop-up. A stand-in catches it, so running the tests never shows one.
 sent = []
 sys.modules["notify"] = types.SimpleNamespace(popup=lambda *args: sent.append(args))

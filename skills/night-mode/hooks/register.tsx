@@ -1,5 +1,6 @@
 // Night mode: a bar above the message box and /night. Until the end the person sets, or until Stop, it says no to every permission
-// question and question card and lists what it refused. It never says yes, reads no files, runs no programs and uses no
+// question and question card and lists what it refused. Only a new chat that the person approved is left to auto mode's own check, and
+// to the app for half a minute. It never says yes, reads no files, runs no programs and uses no
 // network. The approval for the night is the night text, one line. The person's own press on Start or Save
 // sends it, once. The limits of the night are a note of the mod beside it.
 import { atom, read, update } from 'claude-code'
@@ -28,6 +29,8 @@ const FIRST = { time: '13:00', may: { commit: true, push: true, next: true } }
 const PAGE = 5
 const KEEP = 100 // rows kept in the list
 const MINUTE = 60_000
+const PATIENCE = 30_000 // how long the desktop app has to answer for a new chat itself. By day it takes about a tenth of a second
+const starting = new Set<string>() // the titles of the chats that Claude is starting right now
 const added: string[] = [] // the night texts this mod put into messages of the person, which can wait for minutes before they enter the chat
 
 /** The night that is on, or null. An end that has passed is closed here, so it never depends on a timer alone. */
@@ -44,9 +47,15 @@ async function isOpen($: EngineInterface, { until, since }: Night): Promise<bool
   return until !== null || $.store.get(`open:${since}`).then(Boolean, () => true)
 }
 
-/** This chat's own id: the desktop app's, or Claude Code's own in a terminal. A resumed chat keeps it and a fork gets a new one. */
+/** This chat's id in the desktop app. A chat that Claude starts from its shell inherits it. */
+async function appId($: EngineInterface): Promise<string | undefined> {
+  return $.env.get('CLAUDE_CODE_HOST_SESSION_ID')
+}
+
+/** What only this chat has: Claude Code's own id, which a resumed chat keeps and a fork gets new, and the app's beside it. */
 async function chatId($: EngineInterface): Promise<string | undefined> {
-  return (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')) ?? $.session.id().catch(() => undefined)
+  const own = await $.session.id().catch(() => undefined)
+  return own && `${(await appId($)) ?? 'terminal'} ${own}`
 }
 
 /** Merge holds only in the chat where the person switched it on. A fork takes the whole night along and goes on without it. So does a chat without an id. */
@@ -66,7 +75,7 @@ async function stored($: EngineInterface, key: string): Promise<unknown> {
 
 /** A chat that another one started at night finds that night in the store, under its own id. A note only says no: it never brings a text to send. */
 async function pickUp($: EngineInterface): Promise<Night | null> {
-  const id = await chatId($)
+  const id = await appId($)
   const left = id ? ((await stored($, `chat:${id}`)) as Night | undefined) : undefined
   if (!isRunning(left, left?.since ?? (await $.clock.now()))) return null // none, or one that somebody made up
   await keep($, { ...left, may: withoutMerge(left.may), step: 'sent', isAgain: false })
@@ -188,6 +197,16 @@ async function forget($: EngineInterface) {
   if (!rows.length) await update($, view, was => ({ ...was, isListOpen: false }))
 }
 
+/** A new chat that the person approved for tonight, without a card. In the desktop app a hook or a rule asks about each one and auto mode's own check decides it. */
+function mayStart({ may, step }: Night, tool: string, input: unknown): boolean {
+  return tool === CARD && !isCard(tool, input) && Boolean(may.next) && step === 'sent'
+}
+
+/** The title of the chat that a call would start. */
+function titleOf(input: unknown): string {
+  return String((input as { title?: unknown } | null)?.title)
+}
+
 /** True for the message that Start sends. */
 function isOurs({ origin }: SessionAppendInput): boolean {
   return origin.kind === 'plugin' && 'name' in origin && origin.name === 'night-mode'
@@ -262,14 +281,23 @@ export const register: Register = on => {
     const hasCard = isCard(e.tool, e.input)
     const isAsked = verdict.decision === 'ask' && (Boolean(verdict.hook ?? verdict.rule ?? verdict.plugin) || PERSON.has(e.tool))
     const tonight = verdict.decision !== 'deny' && (hasCard || isAsked) ? await current($) : null
-    if (!tonight) return verdict
+    if (!tonight || mayStart(tonight, e.tool, e.input)) return verdict
     await note($, e.tool, e.input, verdict.reason)
     return { decision: 'deny', reason: noText(e.tool, tonight, hasCard) }
   })
 
-  // The catch-all: Claude Code raises this only when a question would really wait for a person.
+  // The catch-all: Claude Code raises this when a question goes to the person or to the app.
+  // A start that the person approved gets its no only when nobody has answered by then, since the app can answer at the same time as this
+  // hook. The yes is the app's, never this mod's.
   on('classic.PermissionRequest', async ($, e, next) => {
-    const tonight = await current($)
+    const title = titleOf(e.tool_input)
+    const isStarting = starting.has(title) // first: the app can answer before the next line is done
+    let tonight = await current($)
+    if (tonight && isStarting && mayStart(tonight, e.tool_name, e.tool_input)) {
+      await $.clock.sleep(PATIENCE)
+      if (!starting.has(title)) return next(e) // answered: the call is over, and what comes back here counts for nothing
+      tonight = await current($)
+    }
     if (!tonight) return next(e)
     await note($, e.tool_name, e.tool_input)
     return { decision: { behavior: 'deny', message: noText(e.tool_name, tonight, isCard(e.tool_name, e.tool_input)) } }
@@ -277,7 +305,9 @@ export const register: Register = on => {
 
   on('tool.call', { tool: CARD }, async ($, e, next) => {
     const tonight = await current($) // before the call, so a Stop while it runs reaches the new chat too
-    const answer = await next(e)
+    const title = titleOf(e)
+    starting.add(title)
+    const answer = await next(e).finally(() => starting.delete(title))
     const id = /session_id: (local_[\w-]+)/.exec(JSON.stringify(answer.result ?? ''))?.[1]
     // shortcut: a note that no chat picks up stays in the store, about 100 characters each
     if (tonight?.may.next && id) await surely($, () => $.store.set(`chat:${id}`, { ...tonight, may: withoutMerge(tonight.may), step: 'sent' }))
