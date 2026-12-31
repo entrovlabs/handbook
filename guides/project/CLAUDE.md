@@ -17,7 +17,7 @@
 
 ## Git and Docs
 4. **Plans:** `docs/phases/phase-<N>-<topic>-plan.md`.
-14. **Docs:** the roadmap is `docs/project/roadmap.md` and the risk register is `docs/project/risks.md`. [fill in: as affected, `docs/project/security.md` (rule 24) and `docs/project/licences.md` (rule 62) once they exist.]
+14. **Docs:** the roadmap is `docs/project/roadmap.md` and the risk register is `docs/project/risks.md`. Security and what stays open are in `docs/project/security.md` (rules 24 and 68). [fill in: as affected, `docs/project/licences.md` (rule 62) once it exists.]
 43. **Fresh check:** [fill in: such as "`scripts/test_fresh.py`, with no PR or merge unless it passes", or "none yet"].
 
 ## Ports

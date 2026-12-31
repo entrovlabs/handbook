@@ -21,7 +21,7 @@ MAY = {"clock.after", "clock.every", "clock.now", "clock.sleep", "command.regist
        "session.id", "session.info", "session.messages", "session.usage", "state.get", "state.set", "store.delete", "store.get", "store.set", "ui.copy", "ui.resolve"}
 used = set(re.findall(r"\$\.(\w+\.\w+)", code))
 assert used == MAY, f"only here or only there: {used ^ MAY}"
-assert re.findall(r"env\.get\((.+?)\)", code) == ["'CLAUDE_CODE_HOST_SESSION_ID'"]
+assert re.findall(r"env\.get\((.+?)\)", code) == ["'CLAUDE_CODE_HOST_SESSION_ID'", "'CLAUDE_CODE_CHILD_SESSION'"]
 # One place sends, and as the person's own message. Claude Code counts it as theirs only inside their own press or typed command.
 assert re.findall(r"prompt\.submit\((.+?)\)", code) == ["{ text, asUser: true, consent: 'Started night mode' }"]
 assert re.findall(r"(?:decision|behavior): '(\w+)'", code) == ["deny", "deny"] and "'allow'" not in code

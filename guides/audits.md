@@ -26,9 +26,9 @@ A check that is skipped gets a reason and a trigger to look again, in the roadma
 |---|---|---|---|---|---|
 | 1 | Tests | Before each commit | As rule 43 says | All pass. A failure is told | Only as rule 43 says |
 | 2 | Security review | Before merging a change to sign-in, secrets, input, files, updates or payments | `/security-review` on the branch, then a reviewer who did not write it | Each high and medium finding is fixed or answered | The change touches none of these |
-| 3 | Package scan | Before each release and as rule 68 says | `pip-audit`, `npm audit` or osv.dev, on what really ships | Each known flaw is fixed or has a reason why it can't be reached | The project has no packages |
+| 3 | Package scan | Before each release and each month, as rule 68 says | `pip-audit`, `npm audit` or osv.dev, on what really ships and on what our laptops run. Look up each flaw's CVE number on KEV (rule 68). These tools go by package name, so also ask which libraries are packed inside a package | Each known flaw is fixed in the time rule 68 gives or has a reason why it can't be reached. One that stays open has its own reminder (rule 56) | The project has no packages |
 | 4 | Founder accounts | When the project gets its first repo or outside service, then every 6 months | List each account that can change or release the product. Check its second sign-in step, its recovery and who else can open it | No account has only a password and each can be recovered | Never |
-| 5 | Repeat checks | Every 6 months while people use it | Run 3 (packages), 4 (founder accounts) and 7 (clean computer) again. Go through what stays open | Each has a new date | Nobody uses it yet |
+| 5 | Repeat checks | Every 6 months while people use it | Run 4 (founder accounts) and 7 (clean computer) again. Check that the monthly package scan (3) was really done. Go through what stays open | Each has a new date | Nobody uses it yet |
 
 ### Before Anyone Outside Uses It
 
@@ -85,6 +85,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 - **One audit per chat:** a main audit filled one chat. Cosmetics and OWASP each need their own.
 - **The order:** structured audit, its fixes, threat model, OWASP audit, its fixes, recheck.
 - **OWASP:** gets a spec and a plan first. The threat model tells it where to look hardest. Use a chat that has not seen earlier security findings and compare the lists afterwards.
+- **A second audit:** offer one when a full audit matters most, such as before the first outside user. A fresh chat that built none of the code does the same audit again and saves its own findings before it opens the first report. Then it says which of the first findings hold, what each audit missed and what the first got wrong. New findings go on from the first report's last number. Our first one found 17 more after a report of 20 and 4 of them were Must Fix.
 
 ### 3. Look and Change Nothing
 - **Read only:** no fix, however small. Note the commit the audit ran on.
@@ -124,7 +125,7 @@ Part of check 6, in a chat of its own. Our first one found 22 cosmetic findings 
 3. **Review each risky fix** as hard as the finding. A fix can bring its own hole.
 4. **Recheck in one new chat** that built none of the fixes. It tries every finding again and one step to the side of it. It starts with code that was changed because of a review, since nobody has reviewed that code yet. Our first recheck found four new holes in fixes that a reviewer had passed.
 5. **What the recheck fixes** gets a reviewer of its own.
-6. **Keep one list of what stays open,** in the project's security doc or roadmap. Each line has why, who accepted it, the date and when to look again. Ask about accepted risks once more after the fixes, since many turn out to be easy by then.
+6. **Keep one list of what stays open,** in the project's security doc (What Stays Open in its template) or roadmap. Each line has why, who accepted it, the date and when to look again. Ask about accepted risks once more after the fixes, since many turn out to be easy by then.
 7. **Write down the lessons** in the fixes plan: which findings were wrong, which fixes changed and what the audit missed. One that fits every project comes here by PR (rule 54).
 
 ## Questions to Ask
@@ -144,6 +145,10 @@ Each one comes from a real miss.
 - **Can a false alarm hide a real one?** First ask who may raise it at all.
 - **Who can write where a stronger account writes?** Not only who can read.
 - **What does an error say?** A log of errors can leak what the log of changes keeps out.
+- **Does the test data match the real case?** Use the customer's own kind of data. A check set up for one kind held the data of another, so nobody saw a Must Fix.
+- **Can one bad file stop a whole backup or restore?** Lock one file and damage another, then try both (`~/.claude/guides/backups.md`).
+- **Do two programs that share a rule also share its memory?** Ask of each lock, switch and used code where the other program reads it.
+- **What does each route do with odd input, in the address too?** One test that sends every odd value to every route found faults that reading had missed.
 
 ### About Each Fix
 - **Does it reach people who already have the product,** or only a new install?

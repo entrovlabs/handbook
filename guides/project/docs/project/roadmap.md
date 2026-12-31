@@ -25,6 +25,7 @@ Reminders (rule 56). A trigger is an event or an absolute date, never "next mont
 |---|---|
 | Licence review, name and trademark check (rule 62) | Before anything goes public or commercial |
 | First audit (rule 75) | Before anyone outside the team first uses it |
+| Package scan (rule 68), repeating | Before each release. Once anyone outside the team uses it or it holds real data, also the first working day of each month: [fill in: date] |
 | Who can get into each account and how it is recovered (check 4 in `~/.claude/guides/audits.md`) | At the first repo or outside service, then every 6 months: [fill in: date] |
 
 ## On Hold

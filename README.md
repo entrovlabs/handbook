@@ -20,8 +20,9 @@ They load in every chat, so Claude works the same way in every repo.
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
-| `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register and first phase plan (see Start a Project) |
+| `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register, security doc and first phase plan (see Start a Project) |
 | `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
+| `guides/backups.md` | How a backup is made and a restore is tried, read before building or changing either (rule 25) |
 | `guides/rare-rules.md` | The full text of rules that matter only at one moment, so other chats load less: creating a repo, picking or training a model, old memory notes and blocked pop-ups (rules 70, 28a, 28b, 55 and 71) |
 | `guides/audits.md` | When an audit is due, the 17 checks every project goes through, how to run an audit and what happens after (rule 75) |
 | `guides/collaborations.md` | How Claude works on a project with outside teammates, such as a hackathon or group project. Read only by projects that opt in (rule 73) |
@@ -269,14 +270,15 @@ python install.py
 ```
 
 ## Start a Project
-The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk register and a plan per phase.
+The rules expect a project to have its own `CLAUDE.md`, a roadmap, a risk register, a security doc and a plan per phase.
 `install.py` puts templates for them in `~/.claude/guides/project/`. Copy what the project needs into its repo with the same paths. Fill in each `[fill in]`:
 - `CLAUDE.md`: the project's setup, direction, safety, ports and secrets (rules 21, 53 and 23).
 - `docs/project/roadmap.md`: its Now, Queue, Later and On Hold sections (rules 2, 56 and 61).
 - `docs/project/risks.md`: the risk register that plans cite and the Safety line needs (rule 4).
+- `docs/project/security.md`: who can open what, how known flaws are handled and what stays open (rules 24 and 68).
 - `docs/phases/phase-1-topic-plan.md`: the first plan, renamed to its topic (rules 4 and 31).
 
-Add `docs/project/security.md` once the project has sign-in (rule 24) and `docs/project/licences.md` once it uses outside data or services (rule 62).
+Add `docs/project/licences.md` once the project uses outside data or services (rule 62).
 A small experiment may need only the `CLAUDE.md`. Add the rest when the project grows into them.
 Then start a chat in the project's folder with "read the roadmap, continue" (rule 2).
 
@@ -294,14 +296,14 @@ The bar above the message box shows it in the desktop app, the terminal and VS C
 A night started this way takes the switches you used last.
 
 - **What it can't approve:** deletes and [ACTUAL] data have no switch. No question gets a yes.
-- **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night, to a chat that this one starts or to a copy of the chat. Claude then merges only this chat's own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
+- **Merge, for busy nights:** it is off each time until you switch it on and never carries over to the next night or to a copy of the chat. With **Start Next Chats** on too, the chats that this one starts may merge as well. The ones that those start may not. Each chat merges only its own PRs of that night and only after the tests. PRs that touch sign-in, secrets, input, files, updates, payments, the Handbook's rules or hooks, a public repo or a release stay open for you. The summary lists each merge with the command that reverts it.
 - **The version** stands in the bar, such as v1.3.0. It is night mode's own number and not the Handbook's.
 - **Only your own press sends the text:** where Claude Code doesn't take it, the text goes into the message box or stands in the bar with **Copy**. Then nothing is approved before you send it yourself.
-- **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Your yes also ends when the phase is complete. **Save** ends it in the other chats too, since their text would be the old one.
+- **No End:** it runs until you press **Stop**, in its own chat or in one that it started. All of them end within a minute. Until then your yes also covers each new task that you give, even when the phase before it is complete. Claude doesn't look for more work by itself. **Save** ends it in the other chats too, since their text would be the old one.
 - **Auto mode only:** it starts when Auto is chosen below the message box. It changes no settings. What auto mode decides by itself goes on as by day.
 - **In the morning:** the amber **Skipped** opens the list of what got a no. **×** removes a line, **Clear All** removes them all and **Undo** brings them back until your next message.
 - **New chats at night:** with **Start Next Chats** on auto mode's own check decides on each start, as by day. If it becomes a question that nobody answers within half a minute, it gets a no. The desktop app itself starts one only while Claude works on a message of your own. It refuses in a turn that **Start** or a finished background job opened. So send what comes next yourself after **Start**. A start after a long job can still wait until the morning.
-- **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. Night mode lasts through a restart. `/clear` ends it.
+- **Each chat by itself:** a chat that it starts at night gets the same end. When that is a time, **Stop** ends only the chat you press it in. With **Merge** on it ends them all, as with No End. Night mode lasts through a restart. `/clear` ends it in that chat only.
 - **The figures:** what this chat and its last turn would cost at Anthropic's list price. That is an estimate and not a bill. The 5-hour limit of your plan stands beside it and turns amber at 80%, since that limit can still stop a chat at night.
 - **On your phone:** the bar doesn't show there. `/night` is untested there, so start it on the laptop.
 - **What it needs:** Claude Code 2.1.346 or later, the oldest one it was tested on. With a Team or Enterprise account some questions can still wait, since Claude Code leaves out part of a person's own add-ons there.
@@ -405,7 +407,7 @@ Models before Claude 4.7 need fewer tokens for the same text.
 - **As the chat grows:** each step Claude takes rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those twelve chats, each 78 to 96 steps long, it was about 1 to 2% of the cost.
 - **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.09 when a chat first writes it to the cache. After that it costs about $0.0022 per step, so a chat of 50 steps pays about $0.20 for it. A pause longer than the cache lasts makes the next step write it again.
 - **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
-- **Night mode:** nothing by day. The night text has about 220 characters, its rules about 1,300 (1,800 with Merge) and each no about 300. A compaction sends the rules once more.
+- **Night mode:** nothing by day. The night text has about 220 characters (280 with Merge), its rules about 1,800 (2,400 with Merge) and each no about 300. A compaction sends the rules once more.
 
 To check on your own laptop, Claude Code records each request's usage in the chat files under `~/.claude/projects/`.
 

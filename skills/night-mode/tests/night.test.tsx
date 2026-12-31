@@ -31,7 +31,7 @@ const TALK = [{ role: 'user', text: 'Build the header.', toolUses: [] }, { role:
 
 type World = {
   now?: number; kept?: Night; mode?: string; box?: string; isBoxHidden?: boolean; isFilled?: boolean; isListBroken?: boolean; isUsageBroken?: boolean; isBoxBroken?: boolean
-  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; isQuick?: boolean; openedAt?: number; isCompactSkipped?: boolean; during?: () => Promise<unknown>; atRead?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; session?: string | null; started?: string; usage?: object[]
+  list?: object; isStoreBroken?: boolean; isRefused?: boolean; isHeld?: boolean; isBlocked?: (text: string) => boolean; isSlow?: boolean; isLocked?: boolean; isQuick?: boolean; openedAt?: number; isCompactSkipped?: boolean; during?: () => Promise<unknown>; atRead?: () => Promise<unknown>; only?: string; rows?: object[]; platform?: string; verdict?: object; store?: Record<string, unknown>; id?: string; isChild?: boolean; session?: string | null; started?: string; usage?: object[]
 }
 
 /** The kit stops a test after 5 seconds. On a busy computer the first one, which also loads the mod, took longer, so here each gets 30. */
@@ -47,7 +47,7 @@ function world(on: On, given: World = {}) {
   const usages = [...(given.usage ?? [])]
   const clock = mock.clock(on, { now: given.now ?? EVENING })
   const session = mock.session(on)
-  mock.env(on, given.id ? { CLAUDE_CODE_HOST_SESSION_ID: given.id } : {})
+  mock.env(on, { ...(given.id && { CLAUDE_CODE_HOST_SESSION_ID: given.id }), ...(given.isChild && { CLAUDE_CODE_CHILD_SESSION: '1' }) })
   on('session.id', () => (given.session === null ? { deny: 'no answer' } : { value: given.session ?? 'session-first' }))
   on('store.get', (_, e) => (given.isStoreBroken ? { deny: 'no answer' } : { value: seen.store.get(e.key) }))
   on('store.set', (_, e) => { if (given.isLocked) return { deny: 'another chat holds it' }; seen.store.set(e.key, e.value); return { value: undefined } })
@@ -1467,7 +1467,7 @@ test('a time becomes No End and back, and only an open night warns about its oth
   const { seen } = world(on)
   const ui = await running($)
   const open = () => [...seen.store.keys()].filter(key => key.startsWith('open:')).length
-  const warns = async () => (await ui.find({ type: 'Text', text: 'Save Also Stops Night Mode in the Chats It Started' })) !== undefined
+  const warns = async () => (await ui.find({ type: 'Text', text: 'Save Also Stops Night Mode in Its Other Chats' })) !== undefined
   await ui.press({ key: 'edit' })
   expect(await warns()).toBe(false)
   await ui.press({ key: 'noend' })
@@ -1696,7 +1696,7 @@ test('after a compaction Claude reads the rules again, by day and before the tex
   expect(rules()).toHaveLength(2)
 })
 
-test('Merge is off each time Set Up opens, and neither the next night nor a started chat gets it', async ($, on) => {
+test('Merge is off each time Set Up opens, and the next night does not get it', async ($, on) => {
   const { seen } = world(on, { started: '(session_id: local_1)', verdict: { decision: 'allow' } })
   const ui = await $.ui.mount(BAR)
   await ui.press({ key: 'setup' })
@@ -1710,7 +1710,6 @@ test('Merge is off each time Set Up opens, and neither the next night nor a star
   expect(await merge()).toBe('✓ Merge') // Edit shows the running night
   await ui.press({ key: 'cancel' })
   await $.tool.call({ tool: CARD, title: 'C4' } as never)
-  expect((seen.store.get('chat:local_1') as Night).may).toEqual(ALL)
   expect(seen.store.get('last')).toEqual({ time: '13:00', may: ALL })
   await ui.press({ key: 'stop' })
   await ui.press({ key: 'setup' })
@@ -1819,7 +1818,7 @@ for (const [why, kept, input] of [
 
 test('a fork of a chat with Merge on goes on without it, and Claude hears so once', async ($, on) => {
   const mine: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'local_first session-first' }
-  const { told } = world(on, { id: 'local_fork', kept: mine })
+  const { told } = world(on, { id: 'local_fork', kept: mine, store: { [`open:${EVENING}`]: true } })
   await $.tool.check(DELETE)
   await $.tool.check(DELETE)
   expect(told()).toEqual([COPIED])
@@ -1835,7 +1834,7 @@ test('a fork in a terminal goes on without Merge', async ($, on) => {
   await ui.press({ key: 'merge' })
   await ui.press({ key: 'start' })
   await enter($, nightText({ until: ONE, may: { ...ALL, merge: true } }))
-  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
   given.session = 'session-copy'
   await $.tool.check(DELETE)
   await $.tool.check(DELETE)
@@ -1861,16 +1860,16 @@ test('a copy that Claude starts from the shell of an app chat inherits its id an
 })
 
 test('a resumed chat in a terminal keeps Merge', async ($, on) => {
-  const mine: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'terminal session-first' }
-  const { told } = world(on, { kept: mine })
+  const mine: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'terminal session-first', isShared: true }
+  const { told } = world(on, { kept: mine, store: { [`open:${EVENING}`]: true } })
   await $.tool.check(DELETE)
   expect(told()).toEqual([])
   const ui = await $.ui.mount(BAR)
-  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
 })
 
 test('a chat whose id nobody tells never merges', async ($, on) => {
-  const { told } = world(on, { session: null, kept: { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent' } })
+  const { told } = world(on, { session: null, store: { [`open:${EVENING}`]: true }, kept: { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent' } })
   await $.tool.check(DELETE)
   expect(told()).toEqual([COPIED])
 })
@@ -1884,6 +1883,164 @@ test('Start without a chat id sends a text without Merge, and the night still ru
   expect(seen.sent[0]?.text).toBe(TEXT)
   expect((await $.tool.check(DELETE)).decision).toBe('deny')
   expect(told()).toEqual([])
+})
+
+/** The night of a chat that has Merge from the one that started it. */
+const HANDED: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', isPassed: true, isShared: true }
+const MARK = `open:${EVENING}`
+/** A chat in which the person pressed Start with Merge on and whose text is there. */
+const merging = async ($: Engine) => {
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'start' })
+  await enter($, nightText({ until: ONE, may: { ...ALL, merge: true } }))
+  return ui
+}
+
+test('a chat started with Merge on gets it for its own PRs', async ($, on) => {
+  const { seen } = world(on, { started: '(session_id: local_1)', verdict: { decision: 'allow' } })
+  const ui = await merging($)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
+  await $.tool.call({ tool: CARD, title: 'C4' } as never)
+  const note = seen.store.get('chat:local_1') as Night
+  expect([note.may, note.isPassed, note.chat]).toEqual([{ ...ALL, merge: true }, true, undefined])
+})
+
+test('the started chat merges, hears the rules for it and passes none on', async ($, on) => {
+  const { seen, rules, told } = world(on, { id: 'local_new', started: '(session_id: local_2)', verdict: { decision: 'allow' }, store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+  expect(rules()).toEqual([rulesText(HANDED)])
+  expect(told()).toEqual([])
+  await $.tool.call({ tool: CARD, title: 'C5' } as never)
+  const note = seen.store.get('chat:local_2') as Night
+  expect([note.may, note.isPassed]).toEqual([ALL, undefined])
+})
+
+test('a fork of a started chat goes on without Merge', async ($, on) => {
+  const given: World = { id: 'local_new', store: { [MARK]: true, 'chat:local_new': HANDED } }
+  const { told } = world(on, given)
+  await begin($)
+  given.session = 'session-copy'
+  await $.tool.check(DELETE)
+  expect(told()).toEqual([COPIED])
+})
+
+test('a started chat without an id never merges', async ($, on) => {
+  const { told } = world(on, { id: 'local_new', session: null, store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  expect(told()).toEqual([COPIED])
+})
+
+test('with Merge on a Stop reaches every chat, also when the night has an end', async ($, on) => {
+  const { seen } = world(on)
+  const ui = await merging($)
+  expect(seen.store.has(MARK)).toBe(true)
+  await ui.press({ key: 'stop' })
+  expect(seen.store.has(MARK)).toBe(false)
+})
+
+test('a started chat with Merge ends when another chat stops the night', async ($, on) => {
+  const { seen, told } = world(on, { id: 'local_new', store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  expect((await $.tool.check(DELETE)).decision).toBe('deny')
+  seen.store.delete(MARK)
+  expect((await $.tool.check(DELETE)).decision).toBe('ask')
+  expect(told()[0]).toContain('The user stopped night mode')
+})
+
+test('a Stop before the started chat has read its note leaves it no night', async ($, on) => {
+  const { rules } = world(on, { id: 'local_new', store: { 'chat:local_new': HANDED } })
+  await begin($)
+  expect((await $.tool.check(DELETE)).decision).toBe('ask')
+  expect(rules()).toEqual([])
+})
+
+test('a Stop in a copy that has lost Merge still ends the night in every chat', async ($, on) => {
+  const given: World = {}
+  const { seen } = world(on, given)
+  const ui = await merging($)
+  given.session = 'session-copy'
+  await $.tool.check(DELETE)
+  expect(seen.store.has(MARK)).toBe(true)
+  await ui.press({ key: 'stop' })
+  expect(seen.store.has(MARK)).toBe(false)
+})
+
+test('a chat of the third level ends with the same Stop', async ($, on) => {
+  const { seen } = world(on, { id: 'local_new', started: '(session_id: local_2)', verdict: { decision: 'allow' }, store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  await $.tool.call({ tool: CARD, title: 'C5' } as never)
+  expect(seen.store.get('chat:local_2') as Night).toMatchObject({ may: ALL, isShared: true })
+})
+
+test('a night with an end and without Merge that came from one with it hears the Stop', async ($, on) => {
+  const { seen } = world(on, { id: 'local_new', store: { [MARK]: true, 'chat:local_new': { until: ONE, since: EVENING, may: ALL, step: 'sent', isShared: true } } })
+  await begin($)
+  seen.store.delete(MARK)
+  expect((await $.tool.check(DELETE)).decision).toBe('ask')
+})
+
+test('a copy that Claude starts from a shell takes no Merge from the note of its chat', async ($, on) => {
+  world(on, { id: 'local_new', isChild: true, store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Next Chats' })).toBeDefined()
+})
+
+test('Merge goes to no other chat before the night text is there', async ($, on) => {
+  const { seen } = world(on, { started: '(session_id: local_1)', verdict: { decision: 'allow' }, isHeld: true })
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'start' })
+  await $.tool.call({ tool: CARD, title: 'C4' } as never)
+  const note = seen.store.get('chat:local_1') as Night
+  expect([note.may, note.isPassed]).toEqual([ALL, undefined])
+})
+
+test('a night with Merge that 1.3.5 saved runs on, and its Merge stays in its chat', async ($, on) => {
+  const old: Night = { until: ONE, since: EVENING, may: { ...ALL, merge: true }, step: 'sent', chat: 'local_first session-first' }
+  const given: World = { id: 'local_first', kept: old, started: '(session_id: local_1)' }
+  const { seen, told } = world(on, given)
+  expect((await $.tool.check(DELETE)).decision).toBe('deny')
+  expect(told()).toEqual([])
+  const ui = await $.ui.mount(BAR)
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats' })).toBeDefined()
+  given.verdict = { decision: 'allow' }
+  await $.tool.call({ tool: CARD, title: 'C4' } as never)
+  expect((seen.store.get('chat:local_1') as Night).may).toEqual(ALL)
+})
+
+test('a new time in a started chat passes no Merge on, unless the person switches it on there', async ($, on) => {
+  const { seen } = world(on, { id: 'local_new', store: { [MARK]: true, 'chat:local_new': HANDED } })
+  await begin($)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'edit' })
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats')
+  await ui.press({ key: 'noend' })
+  await ui.press({ key: 'start' })
+  expect(seen.sent[0]?.text).toBe(nightText({ until: null, may: { ...ALL, merge: true }, isPassed: true }))
+  await ui.press({ key: 'edit' })
+  await ui.press({ key: 'merge' })
+  await ui.press({ key: 'merge' })
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats with Merge')
+  await ui.press({ key: 'start' })
+  expect(seen.sent[1]?.text).toBe(nightText({ until: null, may: { ...ALL, merge: true } }))
+})
+
+test('Set Up says that the next chats merge too, and Edit that Save stops them', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAR)
+  await ui.press({ key: 'setup' })
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats')
+  await ui.press({ key: 'merge' })
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats with Merge')
+  await ui.press({ key: 'start' })
+  await ui.press({ key: 'edit' })
+  expect(await ui.find({ type: 'Text', text: 'Save Also Stops Night Mode in Its Other Chats' })).toBeDefined()
 })
 
 test('Set Up has no more than Cancel and Start at its end', async ($, on) => {

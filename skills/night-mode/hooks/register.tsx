@@ -8,7 +8,7 @@ import type { EngineInterface, Register, SessionAppendInput } from 'claude-code'
 
 import type { Form, List, May, Night, Skipped } from '../types'
 import {
-  AGAIN, allowed, CARD, CHANGED, clock, COPIED, DATE_ERROR, day, draftIn, end, endText, GONE, isCard, isRunning, LATE, MODE_ERROR, nameOf, nextAt, nightText, noText, OPENING, OVER, pressed,
+  AGAIN, allowed, CARD, CHANGED, clock, COPIED, DATE_ERROR, day, draftIn, end, endText, GONE, handed, isCard, isRunning, LATE, MODE_ERROR, nameOf, nextAt, nightText, noText, OPENING, OVER, pressed,
   rulesText, SAID, STORE_ERROR, TIME_ERROR, timeIn, VERSION, withoutMerge,
 } from './words'
 
@@ -42,9 +42,14 @@ async function current($: EngineInterface): Promise<Night | null> {
   return value === undefined ? pickUp($) : null
 }
 
-/** A night without an end runs in all its chats until a Stop in one of them. A store that can't be read ends nothing. */
-async function isOpen($: EngineInterface, { until, since }: Night): Promise<boolean> {
-  return until !== null || $.store.get(`open:${since}`).then(Boolean, () => true)
+/** A night that one Stop ends in all its chats: one without an end, and one that began with Merge, so no chat goes on merging after a Stop in another. */
+function hasOneStop({ until, isShared }: Night): boolean {
+  return isShared ?? until === null
+}
+
+/** A shared night runs until a Stop in one of its chats. A store that can't be read ends nothing. */
+async function isOpen($: EngineInterface, tonight: Night): Promise<boolean> {
+  return !hasOneStop(tonight) || $.store.get(`open:${tonight.since}`).then(Boolean, () => true)
 }
 
 /** This chat's id in the desktop app. A chat that Claude starts from its shell inherits it. */
@@ -58,13 +63,15 @@ async function chatId($: EngineInterface): Promise<string | undefined> {
   return own && `${(await appId($)) ?? 'terminal'} ${own}`
 }
 
-/** Merge holds only in the chat where the person switched it on. A fork takes the whole night along and goes on without it. So does a chat without an id. */
+/** Merge holds only in the chat where the person switched it on and the ones that chat started, each by its own id. A fork takes the whole night along and goes on without it. So does a chat without an id. */
 async function ownMerge($: EngineInterface, tonight: Night): Promise<Night> {
-  if (tonight.chat !== undefined && tonight.chat === (await chatId($))) return tonight
-  const rest = { ...tonight, may: withoutMerge(tonight.may) }
+  const isMine = tonight.chat !== undefined && tonight.chat === (await chatId($))
+  if (isMine && tonight.isShared !== undefined) return tonight
+  // the text of a night that 1.3.5 saved approves merges in this chat alone
+  const rest: Night = isMine ? { ...tonight, isPassed: true, isShared: tonight.until === null } : { ...tonight, may: withoutMerge(tonight.may) }
   const { version } = await $.state.get(NIGHT)
   const { isSet } = await $.state.set(NIGHT, rest, { ifVersion: version, lasts: 'transcript' })
-  if (isSet) await tell($, COPIED)
+  if (isSet && !isMine) await tell($, COPIED)
   return rest
 }
 
@@ -78,7 +85,10 @@ async function pickUp($: EngineInterface): Promise<Night | null> {
   const id = await appId($)
   const left = id ? ((await stored($, `chat:${id}`)) as Night | undefined) : undefined
   if (!isRunning(left, left?.since ?? (await $.clock.now()))) return null // none, or one that somebody made up
-  await keep($, { ...left, may: withoutMerge(left.may), step: 'sent', isAgain: false })
+  // A copy that Claude starts from its shell has the app's id too and can read the note first. current() takes Merge out where there is no chat
+  const isOwn = left.isPassed && left.may.merge && !(await $.env.get('CLAUDE_CODE_CHILD_SESSION'))
+  const chat = isOwn ? await chatId($) : undefined
+  await keep($, { ...left, may: left.isPassed ? left.may : withoutMerge(left.may), step: 'sent', isAgain: false, chat })
   await surely($, () => $.store.delete(`chat:${id}`))
   const tonight = await current($)
   if (tonight) await tell($, rulesText(tonight)) // the text can stand in this chat's first message, from before this note
@@ -116,7 +126,7 @@ async function finish($: EngineInterface, how: 'stopped' | 'over' | 'changed', t
     const { text: box } = await $.prompt.read()
     if (box.includes(text)) await $.prompt.fill({ text: draftIn(box, text) }) // an unsent night text goes with its night
   } catch {}
-  if (value.until === null) await surely($, () => $.store.delete(`open:${value.since}`)) // its other chats end with it
+  if (hasOneStop(value)) await surely($, () => $.store.delete(`open:${value.since}`)) // its other chats end with it
   return true
 }
 
@@ -130,8 +140,8 @@ async function isNew($: EngineInterface): Promise<boolean> {
   return (await $.session.messages()).every(({ role, text }) => role === 'user' && text.startsWith('<command-name>'))
 }
 
-/** Start: the no is on from here. `typed` is the time, or null for no end. `drawn` is when Set Up was drawn. Returns the night, or what is wrong. */
-async function begin($: EngineInterface, typed: string | null, may: May, drawn?: number): Promise<Night | string> {
+/** Start: the no is on from here. `typed` is the time, or null for no end. `drawn` is when Set Up was drawn. `isPassed`: Merge came from another chat. Returns the night, or what is wrong. */
+async function begin($: EngineInterface, typed: string | null, may: May, drawn?: number, isPassed?: boolean): Promise<Night | string> {
   const time = typed === null ? null : timeIn(typed)
   if (typed !== null && time === null) return TIME_ERROR
   if ((await $.state.get(MODE)).value !== 'auto') return MODE_ERROR
@@ -143,13 +153,15 @@ async function begin($: EngineInterface, typed: string | null, may: May, drawn?:
   const isAgain = before?.step === 'next' ? before.isAgain : (await $.state.get(NIGHT)).value !== undefined
   const isFirst = await isNew($) // before the line about the change, which is no message
   const since = Math.max(now, (before?.since ?? 0) + 1) // tells it from the one before, also at the same moment
+  const chat = may.merge ? await chatId($) : undefined
+  const own = chat === undefined ? withoutMerge(may) : may
+  const isShared = until === null || Boolean(own.merge)
   try {
-    if (until === null) await $.store.set(`open:${since}`, true) // shortcut: stays there if nobody ever presses Stop, about 20 characters
+    if (isShared) await $.store.set(`open:${since}`, true) // shortcut: stays there if nobody ever presses Stop, about 20 characters
   } catch {
     return STORE_ERROR // without its mark it would end at once
   }
-  const chat = may.merge ? await chatId($) : undefined
-  const tonight: Night = { until, since, may: chat === undefined ? withoutMerge(may) : may, step: isFirst ? 'next' : 'way', isAgain, chat }
+  const tonight: Night = { until, since, may: own, step: isFirst ? 'next' : 'way', isAgain, chat, isPassed: (own.merge && isPassed) || undefined, isShared: isShared || undefined }
   const isReplaced = await finish($, 'changed', tonight) // one that still runs ends here, so its text and its other chats end too
   await surely($, async () => $.store.set('last', { time: time ?? (await last($)).time, may: withoutMerge(may) }))
   await forget($)
@@ -310,7 +322,10 @@ export const register: Register = on => {
     const answer = await next(e).finally(() => starting.delete(title))
     const id = /session_id: (local_[\w-]+)/.exec(JSON.stringify(answer.result ?? ''))?.[1]
     // shortcut: a note that no chat picks up stays in the store, about 100 characters each
-    if (tonight?.may.next && id) await surely($, () => $.store.set(`chat:${id}`, { ...tonight, may: withoutMerge(tonight.may), step: 'sent' }))
+    if (tonight?.may.next && id) {
+      const goes = tonight.step === 'sent' ? handed(tonight) : { may: withoutMerge(tonight.may) } // no Merge before the person's yes is there
+      await surely($, () => $.store.set(`chat:${id}`, { ...tonight, chat: undefined, isPassed: undefined, ...goes, step: 'sent' }))
+    }
     return answer
   })
 
@@ -395,27 +410,27 @@ export const register: Register = on => {
       // Start appears where Set Up was, so the second press of a double click would land on it. Math.abs: a clock that is set back blocks nothing
       await update($, setup, was => (was && Math.abs(pressedAt - (was.openedAt ?? 0)) < DOUBLE_CLICK ? was : ((taken.form = was), null)))
       if (!taken.form) return
-      const { time, isNoEnd, may } = taken.form
+      const { time, isNoEnd, may, isPassed } = taken.form
       if (tonight) {
         const running = await current($)
         if (!running) return // stopped or over in the meantime: Save changes a night and never starts one
         const at = timeIn(time)
         const until = isNoEnd ? null : at && nextAt(at, now)
-        if ((isNoEnd || at) && until === running.until && allowed(may) === allowed(running.may)) return // nothing changed, so there is nothing to send
+        if ((isNoEnd || at) && until === running.until && allowed(may, isPassed) === allowed(running.may, running.isPassed)) return // nothing changed, so there is nothing to send
       }
-      const begun = await begin($, isNoEnd ? null : time, may, now)
+      const begun = await begin($, isNoEnd ? null : time, may, now, isPassed)
       if (typeof begun === 'string') await update($, setup, () => taken.form && { ...taken.form, error: begun })
       else void send($, begun) // not awaited: it comes back only after Claude's answer
     }
     /** Set Up and Edit. The second press on Edit closes it. */
     const open = async () => {
       const [running, { time, may }] = [await current($), await last($)]
-      const fresh = { time: running?.until ? clock(running.until) : time, isNoEnd: running?.until === null, may: running?.may ?? may, error: '', openedAt: await $.clock.now() }
+      const fresh = { time: running?.until ? clock(running.until) : time, isNoEnd: running?.until === null, may: running?.may ?? may, isPassed: running?.isPassed, error: '', openedAt: await $.clock.now() }
       await update($, setup, was => (was && running ? null : fresh))
     }
     const flip = (which: keyof May, name: string) => (
       <Button key={which} label={`${name}: ${form?.may[which] ? 'On' : 'Off'}`} dimColor={!form?.may[which]}
-        onPress={() => update($, setup, was => was && { ...was, may: pressed(was.may, which) })}>
+        onPress={() => update($, setup, was => was && { ...was, may: pressed(was.may, which), isPassed: which !== 'merge' && was.isPassed })}>
         {form?.may[which] ? `✓ ${name}` : name}
       </Button>
     )
@@ -478,7 +493,7 @@ export const register: Register = on => {
         update($, setup, was => was && (was.isNoEnd && !typed.trim() ? was : { ...was, time: typed, isNoEnd: false, error }))
       return (
         <Box flexDirection="column" gap={room} {...(tonight ? {} : { padding: room && 'xs' })}>
-          {tonight?.until === null && tonight.may.next && <Text color="subtle">Save Also Stops Night Mode in the Chats It Started</Text>}
+          {tonight?.may.next && hasOneStop(tonight) && <Text color="subtle">Save Also Stops Night Mode in Its Other Chats</Text>}
           <Box {...row}>
             {label('Until:')}
             <Input key="until" placeholder="Time" value={form.isNoEnd ? '' : form.time} submitLabel="Set"
@@ -496,7 +511,7 @@ export const register: Register = on => {
           </Box>
           <Box {...row}>
             {label('May Do Alone:')}
-            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', 'Start Next Chats')}</Box>
+            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', form.may.merge && !form.isPassed ? 'Start Next Chats with Merge' : 'Start Next Chats')}</Box>
             <Box {...right}>
               <Button key="cancel" label="Cancel" onPress={() => update($, setup, () => null)} />
               <Button key="start" label={main} variant="primary" onPress={start} />
@@ -526,7 +541,7 @@ export const register: Register = on => {
               : tonight.step === 'copy' ? <Text color="warning">Copy the Night Text and Send It Yourself</Text>
               : tonight.step === 'next' ? <Text color="warning">The Night Text Goes Out With Your Next Message</Text>
               : tonight.step === 'way' ? <Text color="subtle">{e.props.isWorking ? 'The Night Text Goes Out After This Answer' : 'The Night Text Is Going Out'}</Text>
-              : <Text color="subtle">{allowed(tonight.may)}</Text>)}
+              : <Text color="subtle">{allowed(tonight.may, tonight.isPassed)}</Text>)}
             <Text color="subtle">v{VERSION}</Text>
             {money}
           </Box>
