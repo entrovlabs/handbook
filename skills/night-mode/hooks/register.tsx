@@ -511,7 +511,7 @@ export const register: Register = on => {
           </Box>
           <Box {...row}>
             {label('May Do Alone:')}
-            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', form.may.merge && !form.isPassed ? 'Start Next Chats with Merge' : 'Start Next Chats')}</Box>
+            <Box {...row} gap={room && 'xs'}>{flip('commit', 'Commit')}{flip('push', 'Push and PR')}{flip('merge', 'Merge')}{flip('next', form.may.merge && !form.isPassed ? 'Start Next Chats + Merge' : 'Start Next Chats')}</Box>
             <Box {...right}>
               <Button key="cancel" label="Cancel" onPress={() => update($, setup, () => null)} />
               <Button key="start" label={main} variant="primary" onPress={start} />

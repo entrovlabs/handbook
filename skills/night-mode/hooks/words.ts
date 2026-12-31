@@ -7,7 +7,7 @@ const DAY = 24 * HOUR
 /** The tool that starts a chat in the desktop app. With a card it waits for a click. */
 export const CARD = 'mcp__ccd_session__start_session'
 /** The one in plugin.json. A mod can't read its own manifest, so test_night_mode.py checks that both are the same. */
-export const VERSION = '1.5.0'
+export const VERSION = '1.5.1'
 export const OPENING = 'Night mode is on until'
 export const TIME_ERROR = 'Type the Time as 13:00'
 export const DATE_ERROR = 'New Date. Press Start Again'
@@ -79,7 +79,7 @@ export function pressed(may: May, which: keyof May): May {
 }
 
 export function allowed(may: May, isPassed = false): string {
-  const next = may.merge && !isPassed ? 'Next Chats with Merge' : 'Next Chats'
+  const next = may.merge && !isPassed ? 'Next Chats + Merge' : 'Next Chats'
   return [may.commit && 'Commit', may.push && 'Push and PR', may.merge && 'Merge', may.next && next].filter(Boolean).join(', ') || 'No Commits or New Chats'
 }
 

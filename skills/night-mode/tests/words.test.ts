@@ -125,7 +125,7 @@ test('merge needs push, so they switch off together', () => {
   expect(pressed({ ...ALL, merge: true }, 'push')).toMatchObject({ commit: true, push: false, merge: false })
   expect(pressed({ ...ALL, merge: true }, 'commit')).toMatchObject({ commit: false, push: false, merge: false })
   expect(pressed({ ...ALL, merge: true }, 'merge')).toMatchObject({ push: true, merge: false })
-  expect(allowed({ ...ALL, merge: true })).toBe('Commit, Push and PR, Merge, Next Chats with Merge')
+  expect(allowed({ ...ALL, merge: true })).toBe('Commit, Push and PR, Merge, Next Chats + Merge')
   expect(allowed({ ...ALL, merge: true }, true)).toBe('Commit, Push and PR, Merge, Next Chats')
 })
 

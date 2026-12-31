@@ -1834,7 +1834,7 @@ test('a fork in a terminal goes on without Merge', async ($, on) => {
   await ui.press({ key: 'merge' })
   await ui.press({ key: 'start' })
   await enter($, nightText({ until: ONE, may: { ...ALL, merge: true } }))
-  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats + Merge' })).toBeDefined()
   given.session = 'session-copy'
   await $.tool.check(DELETE)
   await $.tool.check(DELETE)
@@ -1865,7 +1865,7 @@ test('a resumed chat in a terminal keeps Merge', async ($, on) => {
   await $.tool.check(DELETE)
   expect(told()).toEqual([])
   const ui = await $.ui.mount(BAR)
-  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats + Merge' })).toBeDefined()
 })
 
 test('a chat whose id nobody tells never merges', async ($, on) => {
@@ -1901,7 +1901,7 @@ const merging = async ($: Engine) => {
 test('a chat started with Merge on gets it for its own PRs', async ($, on) => {
   const { seen } = world(on, { started: '(session_id: local_1)', verdict: { decision: 'allow' } })
   const ui = await merging($)
-  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats with Merge' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Commit, Push and PR, Merge, Next Chats + Merge' })).toBeDefined()
   await $.tool.call({ tool: CARD, title: 'C4' } as never)
   const note = seen.store.get('chat:local_1') as Night
   expect([note.may, note.isPassed, note.chat]).toEqual([{ ...ALL, merge: true }, true, undefined])
@@ -2026,7 +2026,7 @@ test('a new time in a started chat passes no Merge on, unless the person switche
   await ui.press({ key: 'edit' })
   await ui.press({ key: 'merge' })
   await ui.press({ key: 'merge' })
-  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats with Merge')
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats + Merge')
   await ui.press({ key: 'start' })
   expect(seen.sent[1]?.text).toBe(nightText({ until: null, may: { ...ALL, merge: true } }))
 })
@@ -2037,7 +2037,7 @@ test('Set Up says that the next chats merge too, and Edit that Save stops them',
   await ui.press({ key: 'setup' })
   expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats')
   await ui.press({ key: 'merge' })
-  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats with Merge')
+  expect((await ui.find({ key: 'next' }))?.text).toBe('✓ Start Next Chats + Merge')
   await ui.press({ key: 'start' })
   await ui.press({ key: 'edit' })
   expect(await ui.find({ type: 'Text', text: 'Save Also Stops Night Mode in Its Other Chats' })).toBeDefined()
