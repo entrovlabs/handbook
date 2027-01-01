@@ -373,10 +373,10 @@ if os.name == "nt":
                               capture_output=True, text=True).stdout
         assert said.startswith("git version"), said
 
-# the hooks must start on Python 3.11, the oldest one the READMEs name. On 3.11 itself such a line fails the hook's own tests
+# the hooks and the guides' tools must start on Python 3.11, the oldest one the READMEs name. On 3.11 itself such a line fails their own tests
 if sys.version_info >= (3, 12):
     assert too_new('x = f"{d["a"]}"\n') and too_new("x = f'{\"\\n\"}'\n") and not too_new("x = f\"a\\n{d['a']}\"\n")
-    for path in [HOOKS.parent / "install.py", *sorted(HOOKS.glob("*.py"))]:
+    for path in [HOOKS.parent / "install.py", *sorted(HOOKS.glob("*.py")), *sorted((HOOKS.parent / "guides" / "tools").glob("*.py"))]:
         assert not too_new(path.read_text("utf-8")), f"{path.name} needs Python 3.12 or newer at line {too_new(path.read_text('utf-8'))}"
 
 print("ok")

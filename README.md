@@ -20,6 +20,7 @@ They load in every chat, so Claude works the same way in every repo.
 | `team.md` | Template: your team's names, roles and emails used in signatures and sign-offs (rule 59) |
 | `TODO.md` | Template: reminders not tied to one project, each with its trigger (rule 56) |
 | `guides/` | Templates: the look of your documents, emails and decks. Also how design artifacts are made (rules 17, 48 and 58) |
+| `guides/tools/draw_artifact.py` | Draws a design page as the picture that goes to your cloud drive. It uses the Microsoft Edge that comes with Windows (rules 17 and 48) |
 | `guides/project/` | Templates for a new project: its `CLAUDE.md`, roadmap, risk register, security doc and first phase plan (see Start a Project) |
 | `guides/releasing.md` | The checklist before anything goes public or commercial: install, updates, opting out, leaving and support (rule 62) |
 | `guides/backups.md` | How a backup is made and a restore is tried, read before building or changing either (rule 25) |
