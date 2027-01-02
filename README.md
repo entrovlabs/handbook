@@ -395,18 +395,18 @@ Delete the Handbook folder yourself if you want it gone, then start a new chat.
 
 ## What It Costs
 The Handbook adds a small, fixed amount to each chat.
-These numbers were measured on 2026-12-27 with Claude Opus 5.6, by sending the same short message with and without each file.
+The sizes were measured on 2027-01-02 with Claude Opus 5.6, by sending the same short message with and without each file.
 Models before Claude 4.7 need fewer tokens for the same text.
 
 | What Loads | When | Size |
 |---|---|---|
-| `CLAUDE.md` and `team-settings.md` | Every chat | About 11,300 tokens (32,611 characters) |
-| `rules/ui.md` | Only once a UI file is opened | About 2,300 tokens (6,450 characters) |
+| `CLAUDE.md` and `team-settings.md` | Every chat | About 12,700 tokens (37,014 characters) |
+| `rules/ui.md` | Only once a UI file is opened | About 2,600 tokens (7,253 characters) |
 | Hook lines | Each message | Two or three lines |
 
-- **Against a whole chat:** in twelve of our chats, Claude Code's first request was about 90,000 tokens, the first message included. The Handbook is about 12% of that.
+- **Against a whole chat:** in twelve of our chats, looked at on 2026-12-27, Claude Code's first request was about 90,000 tokens, the first message included. The Handbook is about 14% of that.
 - **As the chat grows:** each step Claude takes rereads the whole conversation from the prompt cache. The conversation grows while the Handbook stays the same size, so its share shrinks. In those twelve chats, each 78 to 96 steps long, it was about 1 to 2% of the cost.
-- **On the API:** at Claude Opus 5.6 list prices on 2026-12-27, the Handbook costs about $0.09 when a chat first writes it to the cache. After that it costs about $0.0022 per step, so a chat of 50 steps pays about $0.20 for it. A pause longer than the cache lasts makes the next step write it again.
+- **On the API:** at Claude Opus 5.6 list prices on 2027-01-02, the Handbook costs about $0.10 when a chat first writes it to the cache. After that it costs about $0.0025 per step, so a chat of 50 steps pays about $0.23 for it. A pause longer than the cache lasts makes the next step write it again.
 - **On a subscription:** there is no per-token bill. The Handbook takes about the same small share of your plan's usage.
 - **Night mode:** nothing by day. The night text has about 220 characters (280 with Merge), its rules about 1,800 (2,400 with Merge) and each no about 300. A compaction sends the rules once more.
 

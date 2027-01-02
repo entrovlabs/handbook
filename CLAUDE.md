@@ -53,7 +53,7 @@ Rules by moment.
     - No phase: `Admin: <job>` for housekeeping, or `<Project>: <job>` for a small project.
 7. **Compacting:** only at a task boundary: committed, tests green, tree clean.
     - **Never:** mid-edit, mid-debug, or with a check server or preview server running.
-    - **Before:** update the roadmap's Now section with the next step and any changes from the plan. Stop background tasks and close browser tabs.
+    - **Before:** update the roadmap's Now section with the next step. Changes from the plan go in the phase doc (rule 4). Stop background tasks and close browser tabs.
     - **After:** re-read the plan section and check the branch, the last commit and the ports. Never trust the summary for code, ports or names.
     - **Automatic:** Claude Code also compacts by itself when a chat fills up, often mid-task. The After step applies then too.
 8. Merged into rule 7.
