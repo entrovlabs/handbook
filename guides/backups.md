@@ -9,6 +9,7 @@ The points come from one of our own products and some from a real miss there.
 - **Room first:** begin only when there is room for a copy as large as the last one. When it shares a drive with the live data, leave room for that data too, since a full disk stops the database.
 - **A temporary name:** write to a name such as `.part` and rename it when it is done. A copy that was cut off then never passes for a good one.
 - **One bad file:** a file that is locked or can't be read is left out, counted and named at the end. The rest is still copied. A full disk does stop it.
+- **A drive that goes away:** look for the drive again after every file that fails and after every list of files. When it is gone, stop and say so. Otherwise the rest counts as damaged or as not there. Try it once with a spare drive and a throwaway database [TEST]: pull the drive out in the middle of a backup and of a restore.
 - **A minimum number:** say how many copies always stay, also when they take too much room. Count days and not tries. Otherwise one day of failed tries pushes out the older days.
 - **Key files:** they are not in the backup. A person keeps their copy apart from it by hand and Claude never opens them (rule 23). Write down which files these are and what is lost without them.
 

@@ -31,3 +31,9 @@ Reminders (rule 56). A trigger is an event or an absolute date, never "next mont
 ## On Hold
 
 [fill in: anything the user put on hold, with the date. Only the user lifts a hold. Or "Nothing."]
+
+## Done
+
+Finished work with a link to its phase doc if it has one. Newest last (rule 61).
+
+- [fill in, or "Nothing yet."]

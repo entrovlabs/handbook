@@ -5,7 +5,7 @@ paths:
 
 # UI Rules
 
-Every new screen and redesign follows all of them. Where a project has a shared helper for one (dropdown, dialog, toast, help button), use it. If not, build one once. A project's own UI doc wins. Layout rules (UI 19, 21, 23 and 28) are measured in the browser before the user sees them.
+Every new screen and redesign follows all of them. Where a project has a shared helper for one (dropdown, dialog, toast, help button), use it. If not, build one once. A project's own UI doc wins. Layout rules (UI 19, 21, 23 and 28) are measured in the browser before the user sees them. Before its PR use each change on a screen as a person would: press it twice, press it while the page loads, let a request fail and open something that is gone.
 - **UI 1. Close (x) button** on every card, panel and message that can be dismissed.
 - **UI 2. Undo after every change** (label, delete, discard, remove, archive), offered in the message. Messages also get an x. Undo restores the whole screen, not just the data: counts, progress bars, status lines, badges and buttons go back too. Every new Undo is checked by clicking it in the browser and looking at the whole screen afterwards.
 - **UI 3. Edit button** on most things that hold data. Edit in place or in a layered dialog, not by navigating away.
@@ -14,7 +14,7 @@ Every new screen and redesign follows all of them. Where a project has a shared 
 - **UI 6. Progress: "N / M" plus a progress bar** for queues and multi-step work.
 - **UI 7. Counts as badges** on tabs and sections.
 - **UI 8. Confirm destructive or risky actions** in a dialog, safe choice focused, colour by meaning (red delete, amber warning).
-- **UI 9. Colours with meaning:** green good, red for deleting, amber review or warning, a colour per tab, and tab icons always in their tab's colour. Purple is what a person drew. A card that asks a question gets it as its title, with an icon.
+- **UI 9. Colours with meaning:** green good, red for deleting, amber review or warning, a colour per tab, and tab icons always in their tab's colour. Purple is what a person drew. A result is green only when every part was looked at and is fine. A problem that was seen stays amber. Anything else is grey and says how much was seen ("1 of 4 Sides Seen"). A card that asks a question gets it as its title, with an icon.
 - **UI 10. Horizontal layouts:** horizontal first: side-by-side columns, rows of tiles, compact cards. No long vertical stacks or big empty gaps. Artifacts and diagrams too: wider than tall.
 - **UI 11. Navigation for long lists:** pagination, Prev / Next, "go to N" and search instead of endless scrolling. One-at-a-time screens get list chips such as To Do / Done and "N / M", with no Skip or Not Sure buttons: more buttons confuse workers.
 - **UI 12. Always-visible primary actions:** sticky dialog footers, Save never off-screen.
@@ -40,3 +40,4 @@ Every new screen and redesign follows all of them. Where a project has a shared 
 - **UI 27. Toast wording:** a short Title Case headline with any detail in brackets: "Discarded (Nothing Was Saved)". Errors are different: a Title Case headline ("Could Not Save") with the reason on its own line as a plain sentence, no brackets.
 - **UI 28. Room for words:** a box that holds words is sized in `rem`, so it grows with them. Decoration gives way before words do. A number never breaks into two lines.
 - **UI 29. Slanted stripes and lines** are SVG, never a CSS gradient.
+- **UI 30. Nothing from before stays pressable:** while the next item loads and when it can't be opened, the one before takes no press. Only its Undo (UI 2) still works. The page says what it could not open and where to go.

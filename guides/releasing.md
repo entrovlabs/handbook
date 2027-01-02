@@ -19,7 +19,7 @@ Written on 2026-12-20, after the public Handbook first shipped with no uninstall
 
 ## Leaving
 - **Uninstall:** anything that installs files or changes settings on someone's machine has one command or button that undoes exactly what the install did. It asks first, keeps the person's own settings and deletes nothing it can move instead (rule 67). Test it: install, add settings of your own, uninstall, then check yours are unchanged.
-- **Deleting an account:** an app with accounts lets users delete their account and data themselves, from inside the app. Say what is kept, why and for how long, such as backups, logs and legal records. Test it like any other feature. Check the data is gone from every copy (rule 20).
+- **Deleting an account:** an app with accounts lets users delete their account and data themselves, from inside the app. Say what is kept, why and for how long, such as backups, logs and legal records. Test it like any other feature. Check the data is gone from every copy that you didn't name as kept: older backups, copies made by hand, exports, half-written files, other databases and the server. Say "deleted" only once each of them was opened and the data wasn't there.
 - **Export:** users can take their data with them in a common format, such as CSV or JSON, before they leave.
 - **Shutting down:** if we stop the product, say how users are told and how long they have to export.
 

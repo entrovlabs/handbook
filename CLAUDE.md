@@ -41,7 +41,7 @@ Rules by moment.
     - Update the roadmap's Now section (rule 61) and tick the plan's checkboxes.
     - Commit, after the user's yes.
     - Send any timeline job rule 17 calls for.
-    - Show a card that starts the next chat: `start_session` with initiation "offer", titled as rule 6a says, with a brief that begins "read the roadmap, continue". Detach it once it starts (rule 60). Text that names the next chat, or a next-step button, is not the card.
+    - Show a card that starts the next chat: `start_session` with initiation "offer", titled as rule 6a says, with a brief that begins "read the roadmap, continue". Detach it once it starts (rule 60). Text that names the next chat, or a next-step button, is not the card. When the app refuses it, save the brief in a file that a restart doesn't clear and say where. The user then writes "start it" at the laptop.
     - A side session does this too when the user, not its parent, drove it to the end.
 5. **Side questions:** go in a forked side session (`start_session` with context "fork"). Claude may use one subagent unasked for a small read-only job, such as fetching a page or searching many files, and says so. Several at once, or deep research, need the user's yes with a rough idea of the cost.
 60. **Chat nesting:** a chat that starts another (a handoff or a next-phase chat) detaches it to top level right after it starts (`detach_session`), so it is not archived with its parent. One the user starts from a suggestion card detaches itself, since the app lets no other chat do it. Only a short side fork (rule 5) whose answer the parent needs stays nested.
@@ -72,7 +72,7 @@ Rules by moment.
     - **New files nothing uses yet:** a commit that only adds new files (and their tests) that no existing code imports or runs, and changes no existing code, SQL, script or config, runs only the new tests. Say so in the commit question.
     - **Small changes:** a commit that changes only one part (such as one mod, hook or script) runs that part's own tests, for its PR and merge too. The full suite runs only when shared code, the installer or several parts change, or before a release. Say in the commit question which tests ran.
     - **Before a PR or merge:** the full suite passes once, on the final commit with main merged in, from a fresh copy where the project has a script for that (such as `test_fresh.py`). That run covers both the PR and the merge. Run it again only if the branch or main has changed since.
-44. **Keeping up:** merge main into your branch daily and before every PR, then test as rule 43 says.
+44. **Keeping up:** merge main into your branch daily and before every PR, then test as rule 43 says. After your PR is merged, bring the project's main folder up to date too (`git pull --ff-only`) when it is on main and clean, nothing runs from it and no migration waits for a yes. Otherwise say why it stays behind.
 70. **Branch cleanup:** merged branches are cleared in three places.
     - **On GitHub and in outdated `origin/...` entries:** by themselves. The first is a setting every repo gets when it is made, so before creating a repo read `~/.claude/guides/rare-rules.md`. The second is git's `fetch.prune`, which `install.py` turns on.
     - **Finished branches, no yes needed:** Claude removes a branch without asking in chat only if this chat finished the branch's work and the branch is not active. Then it says what went. Use `git branch -d`, never `-D`.
@@ -82,13 +82,14 @@ Rules by moment.
     - **Before saying what is on GitHub:** run `git fetch --prune` first, since `git branch -a` can be outdated.
 
 ## Docs
-61. **Roadmap:** where a project has one, its Now section says where things stand and what's next, and its Later section keeps reminders (rule 56). Update Now whenever where things stand changes: at a handoff (rule 3), before compacting (rule 7) and in the commit that changes it (rule 14). A new project copies its roadmap, `CLAUDE.md`, risk register, security doc and first plan from the templates in `~/.claude/guides/project/`.
+61. **Roadmap:** where a project has one, its Now section says where things stand and what's next, and its Later section keeps reminders (rule 56). Update Now whenever where things stand changes: at a handoff (rule 3), before compacting (rule 7) and in the commit that changes it (rule 14). Every new chat reads Now, so finished work moves from there to Done as it is, in the same commit and with a link to its phase doc if it has one. Add a Done section where there is none. A new project copies its roadmap, `CLAUDE.md`, risk register, security doc and first plan from the templates in `~/.claude/guides/project/`.
 4. **Plans:** plans and their full code live in the project's docs (`docs/phases/phase-<N>-<topic>.md` and `-plan.md`). Major changes get a plan first, small fixes don't. Plans cite the risk register numbers they touch. A change from the plan goes in the phase doc in the same commit.
 14. **Docs in every commit:** update docs before asking for the yes, and list them in the question.
     - Always, where they exist: the README, the roadmap (rule 61) and the phase doc. If one needs no change, say so in the question.
     - As affected: security, licences, risks and the docs index.
     - When a rule changes: as rule 54 says.
     - When loading, saving or refresh code changes: the project's refresh notes.
+    - About the merge itself: write the docs as they will be true after it. Where a doc names the PR's number, it goes in with a last docs commit before the merge. The commit question names that commit and it counts as docs only (rule 43). No second PR only to say that something is merged.
 15. **New docs:** go in the matching folder (`phases/`, `project/`, `guides/`). Moves use `git mv` and a link check.
 57. **Folder and file names:**
     - **Folders:** lower case in `docs/` and code alike, with hyphens between words, such as `meeting-notes/`. Never underscores.
@@ -116,7 +117,7 @@ Rules by moment.
 
 ## Data, Databases and Ports
 20. **Tags:** where a project has more than one copy of its data, tag every step with what it touches, and end with what was and was not touched. Ask before any [ACTUAL] write.
-    - [TEST]: temporary test copies, dropped at the end.
+    - [TEST]: temporary test copies, dropped at the end. A script outside the test suite says itself which copy it uses, since a project's default database is often the Real one.
     - [DEMO]: the Demo and the Snapshot (rule 25). Both can be made again.
     - [DEMO FEAT BRANCH]: a feature branch's own demo, in its own folder.
     - [ACTUAL]: the Real data (rule 22), only after the user's yes.
@@ -166,7 +167,7 @@ Rules by moment.
 63. **Tool traps on Windows:**
     - **Line endings:** many repo files are CRLF. Check a file's endings before a scripted exact-match edit and keep them, since Bash `sed -i` strips them.
     - **Browser pane:** coordinate clicks on buttons can miss, so check the result or click through the page's script.
-    - **Bash tool:** long inline Python with apostrophes or backslashes can fail to parse or get changed. Write a script file to the scratchpad instead.
+    - **Bash tool:** long inline Python with apostrophes or backslashes can fail to parse or get changed. A heredoc inside a heredoc can hang. Write a script file to the scratchpad instead.
     - **Git Bash paths:** Git Bash rewrites arguments that start with `/`. Set `MSYS_NO_PATHCONV=1` for git grep and container paths.
 71. **Notifications:** the Handbook's hooks warn through Windows pop-ups, so nothing should block them. After the first `install.py` run and whenever one is missed or blocked, read `~/.claude/guides/rare-rules.md`. Claude asks the user to change these settings and never does it itself.
 
@@ -213,6 +214,7 @@ Rules by moment.
     - A project's rules, its team's and its setup: its `CLAUDE.md`.
     - Where things stand and what's next: the roadmap (rule 61).
     - Findings and decisions from a phase: that phase's plan.
+    - A script that a later chat needs: the project's `scripts/`. The notes folder that linked chats share only hands things over. It isn't in git and nobody backs it up.
 45. **Owners:** one per phase, named in the roadmap. Once a third person joins the team, also one each for Real database changes, the preview republish and the Drive copies.
 54. **Changing rules:**
     - **Who:** only the Handbook's owner (team settings) changes it, by a PR here. Anyone else's rule idea, or a rule decided in another project's chat, goes in their own `~/.claude/CLAUDE.md`, marked "(user, date)", and is sent to the owner to move in by PR. The marker is dropped when it moves.

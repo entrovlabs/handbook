@@ -65,6 +65,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 - **The database itself:** does each copy have the structure its files say? Does the stored data contradict itself? Is it still fast with a year of data? What only grows?
 - What happens when something is cut short: power, connection, disk or a second click.
 - Recovery with a restore really tried.
+- **The written commands:** read each one in the README and the guides as somebody who pastes it. What would it do to real data?
 - The last audit's findings: do the fixes still hold?
 
 **Picked per audit:**
@@ -73,13 +74,14 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 - Search and AI visibility (SEO, GEO and AEO). Always picked before a public website launches. Do the pages answer the questions people really ask, does each claim have a source and a date and does the structured data match the page? Two weeks after launch, check Search Console and ask a few AI tools what the company does.
 - Two people at once.
 - Time, time zones and wrong clocks.
-- AI results that claim more than was measured.
+- Results that claim more than was seen or measured. That covers AI answers and a green "all fine" while some part was never looked at.
 - A first-time user.
 - Accessibility.
 - Temporary values still in the code.
 - Finding a fault's cause from the logs.
 - Running for weeks.
 - Tests and docs that no longer match the code.
+- **Our own promises:** read the pitch, the preview, the proposal and the website beside the code. Which sentence is no longer true, which finding can an outsider meet today and can we measure what we promised?
 
 ### 2. Plan the Chats
 - **One audit per chat:** a main audit filled one chat. Cosmetics and OWASP each need their own.
@@ -92,6 +94,7 @@ A scope made from memory once missed a whole app. It then grew twice and the fin
 - **Throwaway data:** made-up people, random keys and a database of its own (rules 20 and 33). Never open real data, key files or `.env`.
 - **Follow whole paths:** from the screen to the database and back. Press the buttons and read the network list, since a list of routes made from the code misses some.
 - **Try it:** running the real program in a temporary folder settles in a minute what its documentation can't.
+- **Random runs:** for anything with many steps or states let a small script play hundreds of made-up histories through the real code. It checks what must always hold: nothing lost, nothing doubled and nothing under another name. Before a rewrite replaces the old code, compare both on the same made-up data.
 - **Unused code:** search for each name in the whole repo first. Names built while the program runs give false hits.
 - **Shortcut notes:** a `shortcut:` comment in the code names a known limit. It is a finding only once that limit is reached.
 - **Big folders:** leave data and model folders out of searches.
@@ -107,7 +110,7 @@ It goes in `docs/project/audit-<date>.md`, such as `audit-2026-11-02.md`, and st
 - **A second look:** open the code of every finding again and run the serious ones from a clean start. Some fall away.
 - **Try a suggested fix** before it goes in the report or mark it "not tried".
 - **Look for an older decision** in git and the old plans before suggesting a change. One audit suggested two things the user had already decided the other way.
-- **Also list** what was checked and sound. Then list what was not checked and why.
+- **Also list** what was checked and sound and how sure you are of each. A second audit found holes in two things that the first had called sound. Then list what was not checked and why.
 
 ## Run a Cosmetic Check
 Part of check 6, in a chat of its own. Our first one found 22 cosmetic findings and 3 real screen bugs that the main audit had missed.
@@ -123,7 +126,7 @@ Part of check 6, in a chat of its own. Our first one found 22 cosmetic findings 
 1. **The user picks.** Nothing is fixed before that. Say which ones must come before the next release or install.
 2. **Plan the fixes.** Group them by cause, since one change can close several. Each fix starts with a test that fails.
 3. **Review each risky fix** as hard as the finding. A fix can bring its own hole.
-4. **Recheck in one new chat** that built none of the fixes. It tries every finding again and one step to the side of it. It starts with code that was changed because of a review, since nobody has reviewed that code yet. Our first recheck found four new holes in fixes that a reviewer had passed.
+4. **Recheck in one new chat** that built none of the fixes. It tries every finding again and one step to the side of it. It starts with code that was changed because of a review, since nobody has reviewed that code yet. Our first recheck found four new holes in fixes that a reviewer had passed. When a part keeps bringing new findings, go on until a random run finds none. First check that the run finds the known faults in the old code. In one of ours 76 of 314 histories went wrong before the last fixes and none of 431 after.
 5. **What the recheck fixes** gets a reviewer of its own.
 6. **Keep one list of what stays open,** in the project's security doc (What Stays Open in its template) or roadmap. Each line has why, who accepted it, the date and when to look again. Ask about accepted risks once more after the fixes, since many turn out to be easy by then.
 7. **Write down the lessons** in the fixes plan: which findings were wrong, which fixes changed and what the audit missed. One that fits every project comes here by PR (rule 54).
@@ -134,11 +137,12 @@ Each one comes from a real miss.
 ### About the Code
 - **What can the attacker choose?** A limit per name is no limit when anyone can make up names. Count by something they can't choose.
 - **What can grow and who can make it grow?** Rows, files, memory, connections and messages. Think of a whole week and not only one request.
-- **What if it goes silent?** A check that can stop running needs an alarm for its silence, not only for a bad answer.
+- **What if it goes silent or finds nothing?** A check that can stop running needs an alarm for its silence, not only for a bad answer. A folder that can't be read, a drive that is gone and a check that ran on nothing all look like a clean result. So let each one say how much it looked at.
 - **What if many come at once?** Test every limit with requests side by side. A record that is read, acted on and only then saved lets them all through.
 - **What can change between the check and the use?** A file, a session or a program behind a port.
 - **What does the folder it runs in bring along?** Windows starts a program lying in the current folder before the real one. Git starts programs that the folder's own git settings name.
 - **What if the second half fails?** Make it fail in a test. Reading doesn't show which steps save by themselves.
+- **What if it hangs and doesn't fail?** Test with a server that sends one byte at a time, a database that never answers and a drive that stalls. One that refuses at once shows nothing. Then run a made-up job as large as the largest real one from start to end, since a time limit can cut it off for good.
 - **What if the clock is wrong?** Ask it of every date that a check trusts.
 - **Who proves they sent this?** Holding a key is not the same as being the customer.
 - **What can a thief open and what can they pretend?** Ask both for every key.
@@ -146,6 +150,7 @@ Each one comes from a real miss.
 - **Who can write where a stronger account writes?** Not only who can read.
 - **What does an error say?** A log of errors can leak what the log of changes keeps out.
 - **Does the test data match the real case?** Use the customer's own kind of data. A check set up for one kind held the data of another, so nobody saw a Must Fix.
+- **Is the past shown as it was saved?** A record that is worked out again with today's settings changes although nobody touched it.
 - **Can one bad file stop a whole backup or restore?** Lock one file and damage another, then try both (`~/.claude/guides/backups.md`).
 - **Do two programs that share a rule also share its memory?** Ask of each lock, switch and used code where the other program reads it.
 - **What does each route do with odd input, in the address too?** One test that sends every odd value to every route found faults that reading had missed.
